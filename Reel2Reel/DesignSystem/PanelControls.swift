@@ -62,11 +62,18 @@ struct LabelTape: View {
     }
 }
 
-/// Knurled volume knob. Drag up or down, or use the arrow keys with VoiceOver.
-struct VolumeKnob: View {
+/// Knurled panel knob. Drag up or down, or use the arrow keys with VoiceOver.
+struct PanelKnob: View {
+    var label: String
+    var steps: Int? = nil
     @Binding var value: Double
     var size: CGFloat = 64
     @State private var dragStart: Double?
+
+    private var reading: String {
+        guard let steps else { return "\(Int(value * 100)) percent" }
+        return value == 0 ? "OFF" : "\(Int((value * Double(steps)).rounded())) s"
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -103,15 +110,16 @@ struct VolumeKnob: View {
                     value = min(1, max(0, start - Double(drag.translation.height) / 160))
                 }
                 .onEnded { _ in dragStart = nil })
-            EngravedLabel("VOLUME")
+            EngravedLabel(steps == nil ? label : "\(label) · \(reading)")
         }
         .accessibilityElement()
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(Int(value * 100)) percent")
+        .accessibilityLabel(label)
+        .accessibilityValue(reading)
         .accessibilityAdjustableAction { direction in
+            let step = 1 / Double(steps ?? 20)
             switch direction {
-            case .increment: value = min(1, value + 0.05)
-            case .decrement: value = max(0, value - 0.05)
+            case .increment: value = min(1, value + step)
+            case .decrement: value = max(0, value - step)
             @unknown default: break
             }
         }

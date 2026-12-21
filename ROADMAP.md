@@ -1,6 +1,6 @@
 # Reel2Reel roadmap
 
-Proposed 21 December 2026 · All milestones are open.
+Proposed 21 December 2026 · Milestone 1 implemented. Milestones 2–5 are open.
 
 Make it easy to rediscover music buried across hundreds of one-track albums, then play the selection as a continuous set. **A reel can take a few minutes to prepare. The Mac must stay usable and the music must keep playing.**
 
@@ -16,14 +16,18 @@ Open **Smart Reels** on the rack, pick a tape box or describe a set, choose a ru
 | Garage Punk Fast | The faster, more energetic garage tracks, based on the recordings | 3 |
 | Tom Waits & Friends | Tom Waits interspersed with related artists from the collection, with an editable list of suggestions | 5 |
 
+## Identifying builds
+
+- [ ] Show the version, build number and Debug or Release label in **About Reel2Reel** so it’s easy to tell which copy is running. Increment the build number for each build shared for testing or installed in Applications, and update the version number for each release.
+
 ## Milestones
 
 ### 1. Mix between tracks
 
-- [ ] Add a silver **CROSSFADE** dial beside the volume control. Start at OFF and allow up to 15 seconds. Remember the setting.
-- [ ] Prototype two playback sources feeding a shared output. Cue the next track early, use equal-power fades, leave headroom for overlap and meter the combined sound.
-- [ ] Switch the label, reels, counter and scrubber together at the midpoint. Seeking during a mix keeps the displayed track and cancels the other source. Pause and resume both together.
-- [ ] Test OFF, short tracks, skipped or missing files, mixed sample rates, manual transport commands and the end of a reel. Listen for clicks, clipping, gaps and double advances.
+- [x] Add a silver **CROSSFADE** dial beside the volume control. Start at OFF and allow up to 15 seconds. Remember the setting.
+- [x] Prototype two playback sources feeding a shared output. Cue the next track early, use equal-power fades, leave headroom for overlap and meter the combined sound.
+- [x] Switch the label, reels, counter and scrubber together at the midpoint. Seeking during a mix keeps the displayed track and cancels the other source. Pause and resume both together.
+- [x] Test OFF, short tracks, skipped or missing files, mixed sample rates, manual transport commands and the end of a reel. Listen for clicks, clipping, gaps and double advances.
 
 ### 2. Make the first Smart Reels from existing tags
 

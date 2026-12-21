@@ -30,6 +30,8 @@ This builds a Release copy, replaces `/Applications/Reel2Reel.app` and opens it.
 - The rack buttons switch between **Tracks**, **Artists**, **Albums** (tape boxes on a shelf) and **Reels**.
 - Search filters the section you're looking at.
 - **Click the scale** below the track label to seek while playing or paused. Drag to preview the time and reel position, then release to seek. This works on both decks.
+- **Crossfade** — drag the silver dial beside Volume up or down to set OFF (default) or 1–15 seconds. The setting is remembered. When enabled, the player reserves 3 dB of headroom. Each fade is capped at half of either track and a fade already underway finishes at its original length.
+- The deck switches to the incoming track halfway through a mix. Pause freezes both tracks. Seeking restarts playback from the displayed track at the selected position and preserves pause.
 - **Fold deck** tucks the machine into a slim strip so the library has more room.
 - Shortcuts: ⌘P play/pause, ⌘. stop, ⌘← / ⌘→ previous/next, ⌘O add a folder, ⌘R rescan.
 
@@ -39,7 +41,7 @@ SwiftUI with the Observation framework and SwiftData, without a ViewModel for ev
 
 - **Views read data directly** with `@Query` and keep only small view-local `@State`.
 - **Shared state lives in a few `@Observable` objects in the environment**:
-  - `PlayerEngine` (`@MainActor`) wraps SFBAudioEngine's `AudioPlayer`. It handles the queue, transport, time and the VU meter levels, which come from a tap on the mixer.
+  - `PlayerEngine` (`@MainActor`) schedules short buffers on a shared AVAudioPlayerNode and meters the combined output. The MixStream actor uses SFBAudioEngine decoders, converts to 48 kHz stereo and mixes equal-power transitions off the main thread.
   - `LibraryController` (`@MainActor`) owns the music folders, their bookmarks and the scans.
 - **`LibraryIndexer` is a `@ModelActor`.** It walks the folders, reads tags and saves to SwiftData in batches of 200, off the main thread.
 - **Pure logic lives in plain types with tests**: `TagNormaliser`, `DeckGeometry` (reel positions and the tape path), `LibraryGrouping`, `Reorder` and the time formatting.
@@ -51,7 +53,7 @@ Reel2Reel/
   Core/
     Models/       Track, Playlist + PlaylistEntry, MusicFolder (SwiftData)
     Library/      FolderAccess, FileScanner, TagReader, LibraryIndexer, LibraryController
-    Playback/     PlayerEngine
+    Playback/     PlayerEngine, MixStream
   DesignSystem/   ReelView, VUMeter, TapeCounter, LabelTape, VolumeKnob, button styles, materials
   Features/
     Deck/         DeckView, DeckStrip, TapeTransportView, DeckGeometry

@@ -1,7 +1,6 @@
 import AVFAudio
 import Foundation
 import Observation
-import SFBAudioEngine
 
 /// The tape transport: playback state, queue, time and meter levels. Shared through the environment.
 @MainActor
@@ -17,31 +16,31 @@ final class PlayerEngine {
     private(set) var levelRight: Double = 0
     var errorMessage: String?
     var volume: Double = 0.8 {
-        didSet { try? player.setVolume(Float(volume)) }
+        didSet { node.volume = Float(volume) }
+    }
+    var crossfade: Int {
+        didSet { preferences.set(crossfade, forKey: "crossfadeSeconds") }
     }
 
-    @ObservationIgnored private let player = AudioPlayer()
-    @ObservationIgnored private var events: PlayerEvents?
-    @ObservationIgnored private var ticker: Task<Void, Never>?
+    private let preferences: UserDefaults
+    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let node = AVAudioPlayerNode()
+    @ObservationIgnored private var playback: Task<Void, Never>?
     @ObservationIgnored private var queue: [Track] = []
+    @ObservationIgnored private var urls: [URL] = []
     @ObservationIgnored private var index = 0
-    @ObservationIgnored private var stopRequested = false
     @ObservationIgnored private var timeStamp = Date()
 
-    init() {
-        // The engine lives as long as the app, so strong captures here are deliberate.
-        let events = PlayerEvents(
-            onEnd: { Task { @MainActor in self.trackFinished() } },
-            onError: { message in Task { @MainActor in self.errorMessage = message } }
-        )
-        self.events = events
-        player.delegate = events
-
-        let sink: @Sendable (Float, Float) -> Void = { left, right in
-            Task { @MainActor in self.receive(left: left, right: right) }
+    init(preferences: UserDefaults = .standard) {
+        self.preferences = preferences
+        crossfade = min(15, max(0, preferences.integer(forKey: "crossfadeSeconds")))
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: MixStream.format)
+        node.volume = Float(volume)
+        let sink: @Sendable (Float, Float) -> Void = { [weak self] left, right in
+            Task { @MainActor in self?.receive(left: left, right: right) }
         }
-        player.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: nil, block: Self.makeLevelTap(sink))
-        try? player.setVolume(Float(volume))
+        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: nil, block: Self.makeLevelTap(sink))
     }
 
     var isPlaying: Bool { state == .playing }
@@ -50,7 +49,7 @@ final class PlayerEngine {
         duration > 0 ? min(1, max(0, elapsed / duration)) : 0
     }
 
-    /// Smooth position for drawing: extrapolates between the 4 Hz time updates.
+    /// Smooth position for drawing: extrapolates between played buffers.
     func position(at date: Date) -> TimeInterval {
         guard state == .playing else { return elapsed }
         return min(duration, elapsed + date.timeIntervalSince(timeStamp))
@@ -60,38 +59,36 @@ final class PlayerEngine {
 
     func play(_ track: Track, in list: [Track]) {
         queue = list.isEmpty ? [track] : list
+        urls = queue.map(\.url)
         index = queue.firstIndex { $0.persistentModelID == track.persistentModelID } ?? 0
-        start(queue[index])
+        start()
     }
 
     func togglePlayPause() {
         switch state {
         case .playing:
-            player.pause()
-            syncTime()
+            node.pause()
             state = .paused
+            levelLeft = 0
+            levelRight = 0
         case .paused:
-            do {
-                try player.play()
-                timeStamp = .now
-                state = .playing
-            } catch {
-                errorMessage = error.localizedDescription
-            }
+            node.play()
+            timeStamp = .now
+            state = .playing
         case .stopped:
-            if let current { start(current) }
+            if current != nil { start() }
         }
     }
 
     func stop() {
-        guard state != .stopped else { return }
-        stopRequested = true
-        player.stop()
+        playback?.cancel()
+        playback = nil
+        node.stop()
+        engine.pause()
         state = .stopped
         elapsed = 0
         levelLeft = 0
         levelRight = 0
-        ticker?.cancel()
     }
 
     func next() {
@@ -100,7 +97,7 @@ final class PlayerEngine {
             return
         }
         index += 1
-        start(queue[index])
+        start()
     }
 
     /// Like a CD player: restarts the track unless you're in its first few seconds.
@@ -109,23 +106,18 @@ final class PlayerEngine {
             seek(to: 0)
         } else {
             index -= 1
-            start(queue[index])
+            start()
         }
     }
 
     func seek(to seconds: TimeInterval) {
-        guard state != .stopped else { return }
-        _ = player.seek(time: max(0, seconds))
-        syncTime()
+        guard state != .stopped, duration > 0 else { return }
+        // Rebuild from the displayed side of a transition and discard both buffered tails.
+        start(at: min(duration, max(0, seconds)), paused: state == .paused)
     }
 
     func seek(toFraction fraction: Double) {
-        guard state != .stopped else { return }
-        let target = min(1, max(0, fraction))
-        guard player.seek(position: target) else { return }
-        // The decoder applies seeks asynchronously. While paused there's no ticker to refresh the display.
-        elapsed = target * duration
-        timeStamp = .now
+        seek(to: duration * fraction)
     }
 
     func skip(by seconds: TimeInterval) {
@@ -134,44 +126,66 @@ final class PlayerEngine {
 
     // MARK: Internals
 
-    private func start(_ track: Track) {
+    private func start(at offset: Double = 0, paused: Bool = false) {
+        playback?.cancel()
+        node.stop()
+        current = queue[index]
+        duration = queue[index].duration
+        elapsed = offset
+        timeStamp = .now
         do {
-            stopRequested = false
-            try player.play(track.url)
-            current = track
-            duration = track.duration
-            elapsed = 0
-            timeStamp = .now
-            state = .playing
-            startTicker()
+            if !engine.isRunning { try engine.start() }
         } catch {
-            errorMessage = "Couldn't play “\(track.title)”: \(error.localizedDescription)"
-            state = .stopped
-        }
-    }
-
-    private func trackFinished() {
-        if stopRequested {
-            stopRequested = false
+            errorMessage = error.localizedDescription
+            stop()
             return
         }
-        next()
-    }
-
-    private func syncTime() {
-        if let time = player.currentTime { elapsed = time }
-        if let total = player.totalTime, total > 0 { duration = total }
-        timeStamp = .now
-    }
-
-    private func startTicker() {
-        ticker?.cancel()
-        ticker = Task { [weak self] in
-            while !Task.isCancelled {
-                guard let self else { return }
-                if self.state == .playing { self.syncTime() }
-                try? await Task.sleep(for: .milliseconds(250))
+        state = paused ? .paused : .playing
+        let stream = MixStream(urls: urls, index: index, offset: offset)
+        playback = Task {
+            do {
+                try await feed(stream)
+                if !Task.isCancelled { stop() }
+            } catch {
+                guard !Task.isCancelled else { return }
+                errorMessage = error.localizedDescription
+                stop()
             }
+        }
+    }
+
+    /// Keep about 400 ms queued. Each run has its own completion stream, so
+    /// callbacks flushed by stop/seek cannot advance the replacement queue.
+    private func feed(_ stream: MixStream) async throws {
+        let (played, completion) = AsyncStream<MixPosition>.makeStream()
+        defer { completion.finish() }
+        var iterator = played.makeAsyncIterator()
+        var pending = 0
+        var finished = false
+        while !Task.isCancelled {
+            while !finished && pending < 10 {
+                guard let chunk = try await stream.next(seconds: crossfade) else {
+                    finished = true
+                    break
+                }
+                try Task.checkCancellation()
+                let position = chunk.position
+                node.scheduleBuffer(chunk.buffer, completionCallbackType: .dataPlayedBack) {
+                    @Sendable _ in completion.yield(position)
+                }
+                pending += 1
+            }
+            guard pending > 0, !Task.isCancelled else { return }
+            if isPlaying && !node.isPlaying { node.play() }
+            guard let position = await iterator.next(), !Task.isCancelled else { return }
+            pending -= 1
+            if index != position.index {
+                index = position.index
+                current = queue[index]
+            }
+            duration = position.duration > 0 ? position.duration : queue[index].duration
+            elapsed = position.elapsed
+            timeStamp = .now
         }
     }
 
@@ -208,24 +222,5 @@ final class PlayerEngine {
             let right = buffer.format.channelCount > 1 ? rms(1) : left
             sink(left, right)
         }
-    }
-}
-
-/// SFBAudioEngine calls its delegate on its own threads; this forwards just the events we need.
-final class PlayerEvents: NSObject, AudioPlayer.Delegate, @unchecked Sendable {
-    private let onEnd: @Sendable () -> Void
-    private let onError: @Sendable (String) -> Void
-
-    init(onEnd: @escaping @Sendable () -> Void, onError: @escaping @Sendable (String) -> Void) {
-        self.onEnd = onEnd
-        self.onError = onError
-    }
-
-    func audioPlayerEndOfAudio(_ audioPlayer: AudioPlayer) {
-        onEnd()
-    }
-
-    func audioPlayer(_ audioPlayer: AudioPlayer, encounteredError error: any Error) {
-        onError(error.localizedDescription)
     }
 }

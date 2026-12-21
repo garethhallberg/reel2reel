@@ -45,8 +45,15 @@ struct DeckView: View {
                     .frame(width: 440)
                     .position(x: proxy.size.width / 2, y: 262)
 
-                VolumeKnob(value: $player.volume)
+                PanelKnob(label: "VOLUME", value: $player.volume)
                     .position(x: 96, y: proxy.size.height - 58)
+
+                PanelKnob(label: "CROSSFADE", steps: 15, value: Binding(
+                    get: { Double(player.crossfade) / 15 },
+                    set: { player.crossfade = Int(($0 * 15).rounded()) }
+                ))
+                .position(x: 214, y: proxy.size.height - 58)
+                .help("Drag up or down to mix tracks for up to 15 seconds")
 
                 transportKeys
                     .position(x: proxy.size.width - 178, y: proxy.size.height - 62)
