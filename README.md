@@ -32,6 +32,7 @@ This builds a Release copy, replaces `/Applications/Reel2Reel.app` and opens it.
 - **Click the scale** below the track label to seek while playing or paused. Drag to preview the time and reel position, then release to seek. This works on both decks.
 - **Crossfade** — drag the silver dial beside Volume up or down to set OFF (default) or 1–15 seconds. The setting is remembered. When enabled, the player reserves 3 dB of headroom. Each fade is capped at half of either track and a fade already underway finishes at its original length.
 - The deck switches to the incoming track halfway through a mix. Pause freezes both tracks. Seeking restarts playback from the displayed track at the selected position and preserves pause.
+- **Reels → The Forgotten 45s** shuffles tracks from albums represented by just one song in your library. Choose a genre, decade and time limit, then press **Make Reel**. **Reshuffle** changes the draft. **Keep This Reel** saves the order as an editable playlist. Times are the sum of whole tracks before crossfades.
 - **Fold deck** tucks the machine into a slim strip so the library has more room.
 - Shortcuts: ⌘P play/pause, ⌘. stop, ⌘← / ⌘→ previous/next, ⌘O add a folder, ⌘R rescan.
 

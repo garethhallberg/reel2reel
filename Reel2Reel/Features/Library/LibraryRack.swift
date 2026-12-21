@@ -18,6 +18,8 @@ struct LibraryRack: View {
 
     @Query(LibraryRack.anyTrack) private var probe: [Track]
     @State private var section: LibrarySection = .tracks
+    @Environment(LibraryController.self) private var library
+    @State private var draft = SmartDraft()
     @State private var search = ""
 
     var body: some View {
@@ -32,7 +34,7 @@ struct LibraryRack: View {
                     case .tracks: TracksView(search: search)
                     case .artists: ArtistsView(search: search)
                     case .albums: AlbumsView(search: search)
-                    case .reels: ReelsView()
+                    case .reels: ReelsView(draft: draft)
                     }
                 }
             }
@@ -41,6 +43,15 @@ struct LibraryRack: View {
         .padding(.top, 26)
         .padding(.bottom, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: library.isScanning) { _, scanning in
+            if scanning && draft.started {
+                draft.job?.cancel()
+                draft.job = nil
+                draft.result = nil
+                draft.ids = []
+                draft.message = "Library changed. Make a fresh reel after the scan."
+            }
+        }
         .background(AnodisedPanel())
         .overlay(alignment: .leading) { rackEar }
         .overlay(alignment: .trailing) { rackEar }

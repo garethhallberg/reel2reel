@@ -24,6 +24,8 @@ enum LibraryGrouping {
             .sorted { TagNormaliser.sortKey($0.name) < TagNormaliser.sortKey($1.name) }
     }
 
+    struct AlbumKey: Hashable, Sendable { let title: String; let artist: String }
+
     struct AlbumInput: Sendable {
         let title: String
         let artist: String
@@ -31,10 +33,9 @@ enum LibraryGrouping {
     }
 
     static func albums(_ items: [AlbumInput]) -> [AlbumSummary] {
-        struct Key: Hashable { let title: String; let artist: String }
-        var counts: [Key: (count: Int, year: Int?)] = [:]
+        var counts: [AlbumKey: (count: Int, year: Int?)] = [:]
         for item in items {
-            let key = Key(title: item.title, artist: item.artist)
+            let key = AlbumKey(title: item.title, artist: item.artist)
             let existing = counts[key]
             counts[key] = ((existing?.count ?? 0) + 1, existing?.year ?? item.year)
         }

@@ -31,7 +31,7 @@ Open **Smart Reels** on the rack, pick a tape box or describe a set, choose a ru
 
 ### 2. Make the first Smart Reels from existing tags
 
-- [ ] Start with **The Forgotten 45s**. Reuse the Albums shelf grouping by album title and shelf artist. Count across the entire library before filtering so a single matching song from a full album never qualifies by accident.
+- [x] Start with **The Forgotten 45s**. Reuse the Albums shelf grouping by album title and shelf artist. Count across the entire library before filtering so a single matching song from a full album never qualifies by accident.
 - [ ] Add Friday Night Garage and C60. Use the existing genre, year, artist and duration fields. Allow genre aliases and show how many tracks lack useful tags. Offer to widen sparse searches.
 - [ ] Save the recipe separately from the result. Avoid repeated tracks, space artists apart where possible and show the actual running time. Reshuffle makes a fresh selection. Keep copies the exact running order into an ordinary editable reel.
 - [ ] Verify a saved reel survives a rescan, reshuffle and relaunch. Test compilations, identical album titles by different artists and a library too small to fill the requested time.

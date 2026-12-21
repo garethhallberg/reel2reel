@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Playlists ("reels"): a shelf of labelled spines on the left, the open reel on the right.
 struct ReelsView: View {
+    let draft: SmartDraft
+    @Environment(LibraryController.self) private var library
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Playlist.createdAt) private var reels: [Playlist]
     @State private var selection: PersistentIdentifier?
@@ -14,12 +16,18 @@ struct ReelsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Button("+ SPOOL A NEW REEL") { newReel() }
                     .buttonStyle(PanelKeyStyle(finish: .amber, height: 36))
+                Button("THE FORGOTTEN 45s") {
+                    draft.open = true
+                    if !draft.started && !library.isScanning { draft.make(container: modelContext.container) }
+                }
+                .buttonStyle(RackButtonStyle(lit: draft.open))
+                .help("Smart Reel · albums with one track in your library")
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(reels) { reel in
-                            Button { selection = reel.persistentModelID } label: {
+                            Button { draft.open = false; selection = reel.persistentModelID } label: {
                                 ReelSpine(name: reel.name, count: reel.entries.count,
-                                          isOpen: reel.persistentModelID == current?.persistentModelID)
+                                          isOpen: !draft.open && reel.persistentModelID == current?.persistentModelID)
                             }
                             .buttonStyle(.plain)
                         }
@@ -29,7 +37,15 @@ struct ReelsView: View {
             }
             .frame(width: 230)
 
-            if let current {
+            if draft.open && library.isScanning {
+                Text("Checking the library. Make a reel when the scan finishes.")
+                    .foregroundStyle(Palette.glassDim)
+            } else if draft.open {
+                SmartReelView(draft: draft) { reel in
+                    selection = reel.persistentModelID
+                    draft.open = false
+                }
+            } else if let current {
                 ReelEditor(reel: current, onDelete: { delete(current) })
             } else {
                 VStack(spacing: 10) {
@@ -43,6 +59,7 @@ struct ReelsView: View {
     }
 
     private func newReel() {
+        draft.open = false
         let reel = Playlist(name: "New reel \(reels.count + 1)")
         modelContext.insert(reel)
         selection = reel.persistentModelID

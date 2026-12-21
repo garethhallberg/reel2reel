@@ -1,3 +1,4 @@
+import SwiftData
 import CoreGraphics
 import Foundation
 import Testing
@@ -138,5 +139,60 @@ struct ScrubScaleTests {
 
     @Test func collapsedScale() {
         #expect(ScrubScale(width: 0).fraction(at: 10) == 0)
+    }
+}
+
+@Suite("The Forgotten 45s")
+struct ForgottenTests {
+    private func song(_ shelf: String, _ artist: String, _ year: Int, _ title: String = "Hits") -> Forgotten45s.Song {
+        .init(album: .init(title: title, artist: shelf), artist: artist, genre: "Garage Punk", year: year, duration: 180)
+    }
+
+    @Test func countsBeforeFiltering() throws {
+        let songs = [song("Various", "A", 1965), song("Various", "B", 1972),
+                     song("C", "C", 1966), song("D", "D", 1970)]
+        #expect(try Forgotten45s(genre: "garage", decade: 1960).select(songs) == [2])
+        #expect(try Forgotten45s().select(songs).sorted() == [2, 3])
+    }
+
+    @Test @MainActor func keepPreservesOrderAcrossReload() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let schema = Schema([Track.self, Playlist.self, PlaylistEntry.self])
+        let config = ModelConfiguration(schema: schema, url: folder.appendingPathComponent("test.store"))
+        let order: [String]
+        do {
+            let container = try ModelContainer(for: schema, configurations: [config])
+            let context = container.mainContext
+            for title in ["A", "B", "C"] {
+                context.insert(Track(info: TrackInfo(path: "/music/\(title)", title: title, artist: title,
+                    album: "Single", duration: 180, format: "WAV", fileModified: .now)))
+            }
+            try context.save()
+            let ids = try await Forgotten45s().generate(in: container)
+            let tracks = ids.compactMap { context.model(for: $0) as? Track }
+            #expect(tracks.count == 3)
+            order = tracks.map(\.title)
+            let kept = Playlist(name: "The Forgotten 45s")
+            context.insert(kept)
+            kept.append(tracks)
+            try context.save()
+            _ = try await Forgotten45s().generate(in: container)
+        }
+        let reopened = try ModelContainer(for: schema, configurations: [config])
+        let saved = try reopened.mainContext.fetch(FetchDescriptor<Playlist>())
+        #expect(saved.first?.tracks.map(\.title) == order)
+    }
+
+    @Test func timingAndOrder() throws {
+        let songs = [song("A", "A", 1965), song("A", "A", 1966, "Second"),
+                     song("B", "B", 1965), song("B", "B", 1966, "Second")]
+        let selection = try Forgotten45s(minutes: 9).select(songs)
+        #expect(Set(selection).count == 3)
+        #expect(selection.count == 3)
+        #expect(songs[selection[0]].artist != songs[selection[1]].artist)
+        #expect(songs[selection[1]].artist != songs[selection[2]].artist)
+        #expect(try Forgotten45s(minutes: 1).select(songs).isEmpty)
     }
 }
