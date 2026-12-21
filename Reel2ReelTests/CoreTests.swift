@@ -122,3 +122,21 @@ struct LibraryGroupingTests {
         #expect(PlayerEngine.vuPosition(rms: 1) == 1)
     }
 }
+
+@Suite("Track scrubber")
+struct ScrubScaleTests {
+    @Test(arguments: [300.0, 440.0])
+    func pointerMatchesIndexLine(width: Double) {
+        let scale = ScrubScale(width: width)
+        #expect(scale.fraction(at: -20) == 0)
+        #expect(scale.fraction(at: width + 20) == 1)
+        #expect(scale.fraction(at: width / 2) == 0.5)
+        for fraction in [0.0, 0.25, 0.75, 1.0] {
+            #expect(scale.fraction(at: scale.x(for: fraction)) == fraction)
+        }
+    }
+
+    @Test func collapsedScale() {
+        #expect(ScrubScale(width: 0).fraction(at: 10) == 0)
+    }
+}

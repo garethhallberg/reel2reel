@@ -2,6 +2,8 @@
 
 A macOS music player for a local library of MP3, WAV and OGG files, styled as a brushed-aluminium studio tape deck.
 
+See the [roadmap](ROADMAP.md) for track mixing, Smart Reels and local generation with Ollama.
+
 ## Build and run
 
 1. Open `Reel2Reel.xcodeproj` in Xcode 16 or later.
@@ -27,6 +29,7 @@ This builds a Release copy, replaces `/Applications/Reel2Reel.app` and opens it.
 - **Right-click** a track → **Add to Reel** to put it on a playlist ("reel").
 - The rack buttons switch between **Tracks**, **Artists**, **Albums** (tape boxes on a shelf) and **Reels**.
 - Search filters the section you're looking at.
+- **Click the scale** below the track label to seek while playing or paused. Drag to preview the time and reel position, then release to seek. This works on both decks.
 - **Fold deck** tucks the machine into a slim strip so the library has more room.
 - Shortcuts: ⌘P play/pause, ⌘. stop, ⌘← / ⌘→ previous/next, ⌘O add a folder, ⌘R rescan.
 

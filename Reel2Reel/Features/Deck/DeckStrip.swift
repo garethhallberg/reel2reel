@@ -4,11 +4,12 @@ import SwiftUI
 struct DeckStrip: View {
     var onPullOut: () -> Void
     @Environment(PlayerEngine.self) private var player
+    @GestureState private var preview: TimeInterval?
 
     var body: some View {
         HStack(spacing: 18) {
             TimelineView(.animation(paused: !player.isPlaying)) { timeline in
-                let position = player.position(at: timeline.date)
+                let position = preview ?? player.position(at: timeline.date)
                 let fraction = player.duration > 0 ? position / player.duration : 0
                 HStack(spacing: 10) {
                     ReelView(packFraction: player.current == nil ? 1 : 1 - fraction,
@@ -20,9 +21,18 @@ struct DeckStrip: View {
                 }
             }
 
-            LabelTape(title: player.current?.title ?? "No reel loaded",
-                      subtitle: player.current.map { "\($0.artist) · \(player.elapsed.clockString) / \(player.duration.clockString)" } ?? "Double-click a track below")
-                .frame(maxWidth: 420, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                LabelTape(title: player.current?.title ?? "No reel loaded",
+                          subtitle: player.current?.artist ?? "Double-click a track below")
+                HStack(spacing: 8) {
+                    TrackScrubber(preview: $preview)
+                    Text("\((preview ?? player.elapsed).clockString) / \(player.duration.clockString)")
+                        .font(.panel(11, weight: .semibold))
+                        .foregroundStyle(Palette.engraving)
+                        .fixedSize()
+                }
+            }
+            .frame(maxWidth: 420, alignment: .leading)
 
             Spacer()
 

@@ -121,8 +121,11 @@ final class PlayerEngine {
 
     func seek(toFraction fraction: Double) {
         guard state != .stopped else { return }
-        _ = player.seek(position: min(1, max(0, fraction)))
-        syncTime()
+        let target = min(1, max(0, fraction))
+        guard player.seek(position: target) else { return }
+        // The decoder applies seeks asynchronously. While paused there's no ticker to refresh the display.
+        elapsed = target * duration
+        timeStamp = .now
     }
 
     func skip(by seconds: TimeInterval) {

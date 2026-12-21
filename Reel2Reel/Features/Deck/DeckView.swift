@@ -5,6 +5,7 @@ struct DeckView: View {
     var onFold: () -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @GestureState private var preview: TimeInterval?
     static let height: CGFloat = 440
 
     var body: some View {
@@ -20,7 +21,7 @@ struct DeckView: View {
                     .position(x: proxy.size.width / 2, y: 16)
 
                 TimelineView(.animation(paused: !player.isPlaying)) { timeline in
-                    let position = player.position(at: timeline.date)
+                    let position = preview ?? player.position(at: timeline.date)
                     let fraction = player.duration > 0 ? position / player.duration : 0
                     let supply = ReelArtist.packRadius(fraction: player.current == nil ? 1 : 1 - fraction, reelRadius: g.reelRadius)
                     let takeUp = ReelArtist.packRadius(fraction: player.current == nil ? 0 : fraction, reelRadius: g.reelRadius)
@@ -39,6 +40,10 @@ struct DeckView: View {
 
                 meterBridge
                     .position(x: proxy.size.width / 2, y: 150)
+
+                TrackScrubber(preview: $preview)
+                    .frame(width: 440)
+                    .position(x: proxy.size.width / 2, y: 262)
 
                 VolumeKnob(value: $player.volume)
                     .position(x: 96, y: proxy.size.height - 58)
@@ -66,7 +71,7 @@ struct DeckView: View {
             HStack(spacing: 20) {
                 VUMeter(level: player.levelLeft, label: "LEFT")
                 VStack(spacing: 6) {
-                    TapeCounter(time: player.elapsed)
+                    TapeCounter(time: preview ?? player.elapsed)
                     EngravedLabel("MIN · SEC · \(player.duration.clockString)", size: 9)
                 }
                 VUMeter(level: player.levelRight, label: "RIGHT")
