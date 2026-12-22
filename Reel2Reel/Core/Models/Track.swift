@@ -24,10 +24,10 @@ final class Track {
 
     init(info: TrackInfo, dateAdded: Date = .now) {
         path = info.path
-        title = info.title
-        artist = info.artist
+        title = TagNormaliser.trackTitle(info.title)
+        artist = TagNormaliser.artistName(info.artist)
         album = info.album
-        albumArtist = info.albumArtist
+        albumArtist = info.albumArtist.map(TagNormaliser.artistName)
         trackNumber = info.trackNumber
         discNumber = info.discNumber
         year = info.year
@@ -39,10 +39,10 @@ final class Track {
     }
 
     func update(from info: TrackInfo) {
-        title = info.title
-        artist = info.artist
+        title = TagNormaliser.trackTitle(info.title)
+        artist = TagNormaliser.artistName(info.artist)
         album = info.album
-        albumArtist = info.albumArtist
+        albumArtist = info.albumArtist.map(TagNormaliser.artistName)
         trackNumber = info.trackNumber
         discNumber = info.discNumber
         year = info.year
@@ -50,6 +50,17 @@ final class Track {
         duration = info.duration
         format = info.format
         fileModified = info.fileModified
+    }
+
+    var hasDuration: Bool { duration.isFinite && duration > 0 }
+
+    func cleanCachedTags() {
+        let name = TagNormaliser.artistName(artist)
+        let label = TagNormaliser.trackTitle(title)
+        let shelf = albumArtist.map(TagNormaliser.artistName)
+        if artist != name { artist = name }
+        if title != label { title = label }
+        if albumArtist != shelf { albumArtist = shelf }
     }
 
     var url: URL { URL(fileURLWithPath: path) }

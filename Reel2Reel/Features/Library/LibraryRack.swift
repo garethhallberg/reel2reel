@@ -25,6 +25,7 @@ struct LibraryRack: View {
     var body: some View {
         HStack(alignment: .top, spacing: 22) {
             controls
+                .environment(\.colorScheme, .dark)
                 .frame(width: 250)
             GlassDisplay {
                 if probe.isEmpty {
@@ -63,7 +64,7 @@ struct LibraryRack: View {
                 EngravedLabel("SEARCH", dark: true)
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Palette.amber)
-                    TextField("Tracks, artists, albums", text: $search)
+                    TextField("Search", text: $search, prompt: Text("Tracks, artists, albums").foregroundColor(Palette.glassDim))
                         .textFieldStyle(.plain)
                         .font(.panel(13))
                         .foregroundStyle(Palette.glassText)

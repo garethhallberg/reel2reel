@@ -1,13 +1,14 @@
 import SwiftData
 import SwiftUI
 
-enum SmartKind: String, CaseIterable, Sendable {
+enum SmartKind: String, CaseIterable, Codable, Sendable {
+    case c60 = "C60"
     case singles = "The Forgotten 45s"
     case friends = "Artist & Friends"
     case garage = "Friday Night Garage"
 }
 
-struct ReelRecipe: Equatable, Sendable {
+struct ReelRecipe: Equatable, Codable, Sendable {
     var kind: SmartKind = .singles
     var artists = ""
     var artistNames: [String] {
@@ -16,7 +17,7 @@ struct ReelRecipe: Equatable, Sendable {
     }
 
     static func artistKey(_ name: String) -> String {
-        let key = Garage.normalise(name.replacingOccurrences(of: "&", with: " and "))
+        let key = Garage.normalise(TagNormaliser.artistName(name).replacingOccurrences(of: "&", with: " and "))
         return key.hasPrefix("the ") ? String(key.dropFirst(4)) : key
     }
 
@@ -38,75 +39,50 @@ struct ReelRecipe: Equatable, Sendable {
         switch kind {
         case .friends:
             let wanted = Set(artistNames.map(Self.artistKey)).subtracting([""])
-            var seen = Set<String>()
-            for i in songs.indices.shuffled() {
+            for i in songs.indices {
                 try Task.checkCancellation()
-                let song = songs[i]
-                let key = Self.artistKey(song.artist)
-                guard wanted.contains(key) else { continue }
-                let recording = key + "\u{1F}" + song.title.lowercased()
-                if seen.insert(recording).inserted { candidates.append(i) }
+                if wanted.contains(Self.artistKey(songs[i].artist)) ||
+                    !ReelOrder.credits(songs[i].artist).isDisjoint(with: wanted) {
+                    candidates.append(i)
+                }
             }
-        case .singles:
+        case .c60, .singles:
             var counts: [LibraryGrouping.AlbumKey: Int] = [:]
-            for song in songs {
+            for song in songs where kind == .singles {
                 try Task.checkCancellation()
                 counts[song.album, default: 0] += 1
             }
-            let term = genre.trimmingCharacters(in: .whitespacesAndNewlines)
+            let terms = genre.split(separator: ",").compactMap { TagNormaliser.clean(String($0)) }
             candidates = songs.indices.filter { i in
                 let song = songs[i]
-                guard counts[song.album] == 1 else { return false }
+                guard kind == .c60 || counts[song.album] == 1 else { return false }
                 if let decade, !(decade..<(decade + 10)).contains(song.year ?? 0) { return false }
-                return term.isEmpty || song.genre?.localizedStandardContains(term) == true
+                return terms.isEmpty || terms.contains { song.genre?.localizedStandardContains($0) == true }
             }
         case .garage:
             let aliases = genre.split(separator: ",").map { Garage.normalise(String($0)) }.filter { !$0.isEmpty }
-            var seen = Set<String>()
-            for i in songs.indices.shuffled() {
+            for i in songs.indices {
                 try Task.checkCancellation()
-                let song = songs[i]
-                guard Garage.matches(song, decade: decade, aliases: aliases) else { continue }
-                let key = song.artist.lowercased() + "\u{1F}" + song.title.lowercased()
-                if song.title.isEmpty || seen.insert(key).inserted { candidates.append(i) }
+                if Garage.matches(songs[i], decade: decade, aliases: aliases) { candidates.append(i) }
             }
         }
-        var remaining = Double(minutes * 60)
-        var order: [Int] = []
-        // Give each artist a turn before returning to one with more records.
-        func artist(_ i: Int) -> String {
-            kind == .friends ? Self.artistKey(songs[i].artist) : songs[i].artist.lowercased()
+        candidates.shuffle()
+        if let seed = artistNames.first.map(Self.artistKey),
+           let first = candidates.firstIndex(where: { Self.artistKey(songs[$0].artist) == seed && songs[$0].duration > 0 }) {
+            candidates.swapAt(0, first)
         }
-        let seed = artistNames.first.map(Self.artistKey)
-        var groups = Dictionary(grouping: candidates.shuffled(), by: artist)
-        while !groups.isEmpty {
+        let pool = try candidates.map { i in
             try Task.checkCancellation()
-            var round = groups.keys.shuffled()
-            if let seed, order.isEmpty, let i = round.firstIndex(of: seed) {
-                round.swapAt(0, i)
-            } else if round.count > 1, let last = order.last, round.first == artist(last) {
-                round.swapAt(0, 1)
-            }
-            for artist in round {
-                try Task.checkCancellation()
-                while let i = groups[artist]?.popLast() {
-                    let length = max(0, songs[i].duration)
-                    if minutes > 0 && length > remaining { continue }
-                    order.append(i)
-                    remaining -= length
-                    if minutes > 0 && remaining <= 0 { return order }
-                    break
-                }
-                if groups[artist]?.isEmpty == true { groups[artist] = nil }
-            }
+            let song = songs[i]
+            return ReelOrder.Candidate(i, artist: song.artist, title: song.title, duration: song.duration)
         }
-        return order
+        return ReelOrder.arrange(pool, minutes: kind == .c60 ? 60 : minutes)
     }
 
     nonisolated func curate(in container: ModelContainer, prompt: String,
                             progress: Curator.Progress) async throws -> (Curator.SetList, [PersistentIdentifier]) {
         let context = ModelContext(container)
-        let tracks = try context.fetch(FetchDescriptor<Track>())
+        let tracks = try context.fetch(FetchDescriptor<Track>()).filter(\.hasDuration)
         let ids = tracks.map(\.persistentModelID)
         let records = try tracks.map { track in
             try Task.checkCancellation()
@@ -154,7 +130,7 @@ final class SmartDraft {
         ids = []
         message = nil
         result = nil
-        recipe = ReelRecipe(kind: kind, decade: kind == .garage ? 1960 : nil)
+        recipe = ReelRecipe(kind: kind, decade: kind == .garage ? 1960 : nil, minutes: kind == .c60 ? 60 : 45)
     }
 
     var recipe = ReelRecipe()
@@ -217,7 +193,12 @@ struct SmartReelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("SMART REEL  /  \(draft.recipe.kind.rawValue)").font(.panel(16, weight: .bold)).foregroundStyle(Palette.amber)
+            HStack {
+                Text("SMART REEL  /  \(draft.recipe.kind.rawValue)")
+                    .font(.panel(16, weight: .bold)).foregroundStyle(Palette.amber)
+                Spacer()
+                RecipeControls(draft: draft)
+            }
             if draft.recipe.kind == .friends {
                 HStack {
                     TextField("Describe a sound or name an artist", text: $draft.prompt)
@@ -227,6 +208,9 @@ struct SmartReelView: View {
                         .help("Gemma on this Mac reads your description, artist names and track tags. No files or audio are sent.")
                 }
                 .disabled(draft.job != nil)
+            } else if draft.recipe.kind == .c60 {
+                Text("One hour of whole songs from your library. Leave the filters open for a surprise.")
+                    .foregroundStyle(Palette.glassDim)
             } else if draft.recipe.kind == .garage {
                 Text("Garage rock and punk from all albums. Add extra genres separated by commas.")
                     .foregroundStyle(Palette.glassDim)
@@ -249,11 +233,16 @@ struct SmartReelView: View {
                         }
                     }.labelsHidden().frame(width: 130)
                 }
-                Picker("Length", selection: $draft.recipe.minutes) {
-                    ForEach([30,45,60,90,0], id: \.self) { length in
-                        Text(length == 0 ? "All tracks" : "Up to \(length) min").tag(length)
-                    }
-                }.labelsHidden().frame(width: 140).disabled(draft.job != nil)
+                if draft.recipe.kind == .c60 || draft.job != nil {
+                    Text(draft.recipe.kind == .c60 ? "C60 · 60 MIN" : draft.recipe.minutes == 0 ? "ALL TRACKS" : "UP TO \(draft.recipe.minutes) MIN").font(.panel(12, weight: .bold))
+                        .foregroundStyle(Palette.amberText).frame(width: 115)
+                } else {
+                    Picker("Length", selection: $draft.recipe.minutes) {
+                        ForEach([30,45,60,90,0], id: \.self) { length in
+                            Text(length == 0 ? "All tracks" : "Up to \(length) min").tag(length)
+                        }
+                    }.labelsHidden().frame(width: 140).disabled(draft.job != nil)
+                }
                 if let job = draft.job {
                     Button("CANCEL") { job.cancel(); draft.job = nil }
                         .buttonStyle(PanelKeyStyle(finish: .dark, height: 30)).frame(width: 120)
@@ -265,12 +254,15 @@ struct SmartReelView: View {
                 }
             }
             if draft.job != nil {
-                ProgressView(draft.stage).foregroundStyle(Palette.glassText)
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small).tint(Palette.amber)
+                    Text(draft.stage).foregroundStyle(Palette.glassText)
+                }
             } else if let message = draft.message {
                 Text(message).foregroundStyle(Palette.amber)
             }
             if draft.job == nil && draft.result == draft.recipe {
-                if draft.recipe.kind == .garage {
+                if draft.recipe.kind == .garage || draft.recipe.kind == .c60 {
                     HStack {
                         Text("\(draft.missingTags) library tracks lack a year or genre.")
                             .font(.caption).foregroundStyle(Palette.glassDim)
@@ -284,8 +276,10 @@ struct SmartReelView: View {
                 }
                 preview
             }
-            Spacer(minLength: 0)
+            if draft.result != draft.recipe || draft.job != nil { Spacer(minLength: 0) }
         }
+        .environment(\.colorScheme, .dark)
+        .tint(Palette.amber)
     }
 
     @ViewBuilder private var preview: some View {
@@ -298,13 +292,14 @@ struct SmartReelView: View {
                 .help(absent.joined(separator: ", "))
         }
         if tracks.isEmpty && draft.recipe.kind == .friends {
-            Text("No matching tracks fit. Edit the artists or try All tracks.").foregroundStyle(Palette.glassText)
+            Text("No timed tracks fit. Edit the artists or try All tracks.").foregroundStyle(Palette.glassText)
         } else if tracks.isEmpty {
-            Text(draft.recipe.kind == .garage ? "No matches. Try another genre alias or All tracks." : "No matches. Try any decade, clear the genre or choose All tracks.")
+            Text("No tracks with known lengths fit. Try any decade or change the genre.")
                 .foregroundStyle(Palette.glassText)
         } else {
+            let total = tracks.reduce(0) { $0 + $1.duration }
             HStack {
-                Text("\(tracks.count) tracks  ·  \(tracks.reduce(0) { $0 + $1.duration }.clockString)")
+                Text("\(tracks.count) tracks  ·  \(total.clockString)")
                     .font(.panel(13)).foregroundStyle(Palette.glassText)
                 Spacer()
                 Button("PLAY") { player.play(tracks[0], in: tracks) }
@@ -326,6 +321,10 @@ struct SmartReelView: View {
             }
             ScrollView {
                 LazyVStack(spacing: 6) {
+                    if draft.recipe.minutes > 0 && Double(draft.recipe.minutes * 60) - total > 300 {
+                        Text("Short set · Try wider filters or more artists. Timed reels allow three appearances per performer.")
+                            .font(.caption).foregroundStyle(Palette.amberText)
+                    }
                     if let note = draft.note {
                         Text(note).font(.callout.italic()).foregroundStyle(Palette.glassText)
                             .frame(maxWidth: .infinity, alignment: .leading)

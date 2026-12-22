@@ -29,6 +29,8 @@ actor LibraryIndexer {
                 if abs(track.fileModified.timeIntervalSince(file.modified)) > 1 {
                     track.update(from: TagReader.read(file.url, modified: file.modified))
                     summary.updated += 1
+                } else {
+                    track.cleanCachedTags()
                 }
             } else {
                 modelContext.insert(Track(info: TagReader.read(file.url, modified: file.modified)))

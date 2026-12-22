@@ -11,6 +11,10 @@ enum Curator {
         let year: Int?
         let duration: Double
 
+        func candidate(_ index: Int) -> ReelOrder.Candidate {
+            .init(index, artist: artist, title: title, duration: duration)
+        }
+
         var row: String {
             "\(artist.prefix(48)) | \(title.prefix(64)) | \(album.prefix(44)) | \(genre.prefix(32)) | \(year.map(String.init) ?? "?")"
         }
@@ -26,7 +30,7 @@ enum Curator {
 
     static func curate(_ records: [Record], prompt: String, minutes: Int,
                        progress: Progress) async throws -> SetList {
-        let byArtist = Dictionary(grouping: records.indices) { records[$0].artist }
+        let byArtist = Dictionary(grouping: records.indices.filter { records[$0].duration.isFinite && records[$0].duration > 0 }) { TagNormaliser.artistName(records[$0].artist) }
         let catalogue = byArtist.keys.filter { !$0.isEmpty && $0 != "Unknown Artist" }.sorted()
         guard !catalogue.isEmpty else { throw Ollama.Failure.invalid }
         let artistTask = "Rank up to 16 of these artists by musical fit, requested artists first, then peers and influences. Include varied companions."
@@ -74,31 +78,13 @@ enum Curator {
             let sequence = ([0] + picks.ids + Array(batch.indices)).filter { seen.insert($0).inserted }
             order += sequence.map { batch[$0] }
         }
-        return SetList(order: order, artists: names, note: note)
+        let spaced = ReelOrder.arrange(order.map { records[$0].candidate($0) }, minutes: minutes, balance: false)
+        return SetList(order: spaced, artists: names, note: note)
     }
 
     static func fit(_ records: [Record], artists: [String], ranked: [Int], minutes: Int) -> [Int] {
-        var seen = Set<String>()
-        let unique = ranked.filter {
-            let song = records[$0]
-            return seen.insert(song.artist.lowercased() + "\u{1F}" + song.title.lowercased()).inserted
-        }
-        var groups = Dictionary(grouping: unique.reversed()) { records[$0].artist }
-        var remaining = minutes == 0 ? Double.infinity : Double(minutes * 60)
-        var result: [Int] = []
-        repeat {
-            let before = result.count
-            for artist in artists {
-                while let i = groups[artist]?.popLast() {
-                    let length = max(0, records[i].duration)
-                    guard length <= remaining else { continue }
-                    result.append(i)
-                    remaining -= length
-                    break
-                }
-            }
-            if result.count == before { break }
-        } while remaining > 0
-        return result
+        let grouped = Dictionary(grouping: ranked) { TagNormaliser.artistName(records[$0].artist) }
+        let pool = artists.flatMap { grouped[TagNormaliser.artistName($0)] ?? [] }
+        return ReelOrder.arrange(pool.map { records[$0].candidate($0) }, minutes: minutes)
     }
 }

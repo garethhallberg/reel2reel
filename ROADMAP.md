@@ -1,6 +1,13 @@
 # Reel2Reel roadmap
 
-Proposed 21 December 2026 · Milestone 1 implemented. Milestones 2–5 are open.
+Updated 22 December 2026 · Build 8. Crossfade is complete. All four Smart Reels are available. Audio analysis and adaptive mixing remain open. Local Gemma curation and sleeve design are working prototypes.
+
+## Build 8 listening checks
+
+- [x] Clean track numbers and recognised reversed names in the local library index. Exclude unknown lengths from generation and flag skipped tracks in saved reels.
+- [x] Count guest appearances, cap each artist at three on timed sets and aim for three intervening tracks. Apply spacing after Gemma sequences a set.
+- [x] Improve contrast for rack search, Smart Reel controls, duration and progress.
+- [ ] Audition a fresh Tom Waits set and a C60 on the full library. Check duration, collaboration spacing and missed name variants.
 
 Make it easy to rediscover music buried across hundreds of one-track albums, then play the selection as a continuous set. **A reel can take a few minutes to prepare. The Mac must stay usable and the music must keep playing.**
 
@@ -33,8 +40,8 @@ Open **Smart Reels** on the rack, pick a tape box or describe a set, choose a ru
 
 - [x] Start with **The Forgotten 45s**. Reuse the Albums shelf grouping by album title and shelf artist. Count across the entire library before filtering so a single matching song from a full album never qualifies by accident.
 - [x] Add Friday Night Garage with genre aliases, era clues and artist rotation.
-- [ ] Add C60. Use the existing genre, year, artist and duration fields. Allow genre aliases and show how many tracks lack useful tags. Offer to widen sparse searches.
-- [ ] Save the recipe separately from the result. Avoid repeated tracks, space artists apart where possible and show the actual running time. Reshuffle makes a fresh selection. Keep copies the exact running order into an ordinary editable reel.
+- [x] Add C60. Use the existing genre, year, artist and duration fields. Allow genre aliases and show how many tracks lack useful tags. Offer to widen sparse searches.
+- [x] Save the recipe separately from the result. Avoid repeated tracks, space artists apart where possible and show the actual running time. Reshuffle makes a fresh selection. Keep copies the exact running order into an ordinary editable reel.
 - [ ] Verify a saved reel survives a rescan, reshuffle and relaunch. Test compilations, identical album titles by different artists and a library too small to fill the requested time.
 
 This milestone can ship independently of mixing. It also establishes the background job system below.

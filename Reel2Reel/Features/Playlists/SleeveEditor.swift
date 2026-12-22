@@ -82,7 +82,7 @@ struct SleeveEditor: View {
     }
 
     private func reverse(_ design: SleeveDesign) -> some View {
-        let tracks = reel.tracks
+        let tracks = reel.tracks.filter(\.hasDuration)
         let range = SleevePages.range(page: page, count: tracks.count)
         let current = range.lowerBound / SleevePages.capacity
         let pages = max(1, (tracks.count + SleevePages.capacity - 1) / SleevePages.capacity)
@@ -135,8 +135,8 @@ struct SleeveEditor: View {
 
     private func generate() {
         message = nil
-        let rows = reel.tracks.prefix(40).map { "\($0.artist) — \($0.title)" }
-        let summary = ([reel.name, reel.sleeveNote ?? ""] + rows).joined(separator: "\n")
+        let rows = reel.tracks.lazy.filter(\.hasDuration).prefix(40).map { "\($0.artist) — \($0.title)" }
+        let summary = ([reel.name, reel.sleeveNote ?? ""] + Array(rows)).joined(separator: "\n")
         job = Task {
             defer { if !Task.isCancelled { job = nil } }
             do {

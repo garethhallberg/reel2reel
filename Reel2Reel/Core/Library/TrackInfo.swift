@@ -59,3 +59,28 @@ enum TagNormaliser {
         return lower
     }
 }
+
+extension TagNormaliser {
+    /// Strip only unambiguous track labels. Leave titles like "99 Luftballons" intact.
+    static func trackTitle(_ title: String) -> String {
+        guard title.first?.isNumber == true,
+              let prefix = title.range(of: #"^\d{1,3}(?:\s+[-–—]\s*|[.)]\s+|[-–—]\s+)"#,
+                                       options: .regularExpression) else { return title }
+        return clean(String(title[prefix.upperBound...])) ?? title
+    }
+
+    static func artistName(_ raw: String) -> String {
+        let name = clean(raw) ?? unknownArtist
+        // Only reverse bare words for known aliases. Word order alone is ambiguous.
+        switch name.lowercased() {
+        case "waits tom", "tom waits", "waits, tom": return "Tom Waits"
+        case "hazlewood lee", "hazlewood, lee", "lee hazlewood": return "Lee Hazlewood"
+        default: break
+        }
+        if name.range(of: #"^[\p{L}’'-]+,\s+[\p{L}’'-]+$"#, options: .regularExpression) != nil {
+            return name.components(separatedBy: ",").reversed()
+                .map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        }
+        return name
+    }
+}

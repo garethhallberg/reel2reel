@@ -16,15 +16,18 @@ struct ReelsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Button("+ SPOOL A NEW REEL") { newReel() }
                     .buttonStyle(PanelKeyStyle(finish: .amber, height: 36))
-                ForEach(SmartKind.allCases, id: \.self) { kind in
-                    Button(kind.rawValue.uppercased()) {
-                        draft.choose(kind)
-                        if kind != .friends && !draft.started && !library.isScanning { draft.make(container: modelContext.container) }
-                    }
-                    .buttonStyle(RackButtonStyle(lit: draft.open && draft.recipe.kind == kind))
-                }
                 ScrollView {
                     LazyVStack(spacing: 8) {
+                        ForEach(SmartKind.allCases, id: \.self) { kind in
+                            Button(kind.rawValue.uppercased()) {
+                                draft.choose(kind)
+                                if kind != .friends && !draft.started && !library.isScanning {
+                                    draft.make(container: modelContext.container)
+                                }
+                            }
+                            .buttonStyle(RackButtonStyle(lit: draft.open && draft.recipe.kind == kind))
+                        }
+                        Divider().background(Palette.rackLabel)
                         ForEach(reels) { reel in
                             Button { draft.open = false; selection = reel.persistentModelID } label: {
                                 ReelSpine(name: reel.name, count: reel.entries.count,
@@ -115,7 +118,7 @@ struct ReelEditor: View {
     private static let sideLength: TimeInterval = 45 * 60
 
     var body: some View {
-        let tracks = reel.tracks
+        let tracks = reel.tracks.filter(\.hasDuration)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 18) {
                 Button { showingSleeve = true } label: {
@@ -146,7 +149,12 @@ struct ReelEditor: View {
                         .accessibilityLabel("Reel name")
                     HStack(spacing: 12) {
                         TapeCounter(time: reel.totalDuration, digitSize: 22)
-                        Text("running time").font(.caption).foregroundStyle(Palette.glassDim)
+                        if tracks.count < reel.entries.count {
+                            Text("\(reel.entries.count - tracks.count) skipped").font(.caption)
+                                .foregroundStyle(Palette.amber).help("Tracks with no known duration are skipped.")
+                        } else {
+                            Text("running time").font(.caption).foregroundStyle(Palette.glassDim)
+                        }
                         Spacer()
                         Button("LOAD & PLAY") {
                             if let first = tracks.first { player.play(first, in: tracks) }
@@ -168,12 +176,12 @@ struct ReelEditor: View {
                             Text(track.title).foregroundStyle(Color(red: 0.16, green: 0.13, blue: 0.09))
                             Text("— \(track.artist)").foregroundStyle(Color(red: 0.42, green: 0.36, blue: 0.29))
                             Spacer()
-                            Text(track.duration.clockString)
+                            Text(track.hasDuration ? track.duration.clockString : "Skipped")
                         }
                         .font(.system(size: 14, design: .monospaced))
                         .lineLimit(1)
                         .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { player.play(track, in: tracks) }
+                        .onTapGesture(count: 2) { if track.hasDuration { player.play(track, in: tracks) } }
                         .listRowBackground(Color.clear)
                     }
                 }
@@ -184,7 +192,7 @@ struct ReelEditor: View {
             .background(Palette.paper)
             .clipShape(RoundedRectangle(cornerRadius: 2))
             .overlay {
-                if tracks.isEmpty {
+                if reel.entries.isEmpty {
                     Text("Empty reel. Right-click a track and choose Add to Reel.")
                         .font(.system(size: 14, design: .monospaced))
                         .foregroundStyle(Color(red: 0.42, green: 0.36, blue: 0.29))
