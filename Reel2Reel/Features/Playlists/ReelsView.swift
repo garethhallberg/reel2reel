@@ -111,6 +111,7 @@ struct ReelSpine: View {
 struct ReelEditor: View {
     @Bindable var reel: Playlist
     @State private var showingSleeve = false
+    @State private var analysing: Track?
     var onDelete: () -> Void
     @Environment(PlayerEngine.self) private var player
 
@@ -182,12 +183,14 @@ struct ReelEditor: View {
                         .lineLimit(1)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { if track.hasDuration { player.play(track, in: tracks) } }
+                        .contextMenu { Button("Analyse Track") { analysing = track } }
                         .listRowBackground(Color.clear)
                     }
                 }
                 .onMove { reel.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { reel.remove(atOffsets: $0) }
             }
+            .sheet(item: $analysing) { AnalysisSheet(track: $0) }
             .scrollContentBackground(.hidden)
             .background(Palette.paper)
             .clipShape(RoundedRectangle(cornerRadius: 2))

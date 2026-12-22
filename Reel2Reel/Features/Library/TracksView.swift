@@ -20,6 +20,7 @@ struct SortableTrackList: View {
     var showsAlbum = true
     @State private var sort: TrackSort?
     @State private var selection: PersistentIdentifier?
+    @State private var analysing: Track?
     @Environment(PlayerEngine.self) private var player
 
     private var sorted: [Track] {
@@ -50,12 +51,15 @@ struct SortableTrackList: View {
                             .contextMenu {
                                 Button("Play") { player.play(track, in: rows) }
                                 AddToReelMenu(tracks: [track])
+                                Divider()
+                                Button("Analyse Track") { analysing = track }
                             }
                     }
                 }
             }
             .scrollIndicators(.visible)
         }
+        .sheet(item: $analysing) { AnalysisSheet(track: $0) }
     }
 }
 
