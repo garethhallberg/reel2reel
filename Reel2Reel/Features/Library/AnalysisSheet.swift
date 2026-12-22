@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// Measures one track on request and shows the readings. Nothing is saved.
+/// Shows one track's readings, measuring it first if there's no saved result for this copy of the file.
 struct AnalysisSheet: View {
     let track: Track
     @Environment(\.dismiss) private var dismiss
-    @State private var result: TrackMeasurements?
+    @Environment(LibraryController.self) private var library
+    @State private var outcome: CachedAnalyser.Outcome?
     @State private var message: String?
+    /// Goes up with each Measure Again, which restarts the task.
+    @State private var attempt = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -13,8 +16,13 @@ struct AnalysisSheet: View {
                 Text(track.title).font(.title2.bold()).lineLimit(2)
                 Text(track.artist).foregroundStyle(.secondary).lineLimit(1)
             }
-            if let result {
-                readings(result)
+            if let outcome {
+                readings(outcome.measurements)
+                if let problem = outcome.saveProblem {
+                    Text("These readings couldn't be saved: \(problem)").font(.caption)
+                } else if outcome.wasSaved {
+                    Text("Saved from an earlier listen.").font(.caption).foregroundStyle(.secondary)
+                }
             } else if let message {
                 Text(message).fixedSize(horizontal: false, vertical: true)
             } else {
@@ -24,13 +32,19 @@ struct AnalysisSheet: View {
                 }
             }
             HStack {
+                Button("Measure Again") {
+                    outcome = nil
+                    message = nil
+                    attempt += 1
+                }
+                .disabled(outcome == nil && message == nil)
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(22)
         .frame(width: 440)
-        .task { await analyse() }
+        .task(id: attempt) { await analyse(again: attempt > 0) }
     }
 
     private func readings(_ result: TrackMeasurements) -> some View {
@@ -59,14 +73,15 @@ struct AnalysisSheet: View {
     }
 
     /// Reads the file away from the main actor. Closing the panel cancels it.
-    private func analyse() async {
+    private func analyse(again: Bool) async {
         let url = track.url
         let tagged = track.hasDuration ? track.duration : nil
+        let analyser = library.analyser
         let work = Task.detached(priority: .utility) {
-            try TrackAnalyser.measure(url, taggedDuration: tagged)
+            try await analyser.result(for: url, taggedDuration: tagged, again: again)
         }
         do {
-            result = try await withTaskCancellationHandler {
+            outcome = try await withTaskCancellationHandler {
                 try await work.value
             } onCancel: {
                 work.cancel()

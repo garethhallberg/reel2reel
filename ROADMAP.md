@@ -50,7 +50,7 @@ This milestone can ship independently of mixing. It also establishes the backgro
 
 ### 3. Listen to the recordings
 
-**Status on 22 December 2026 — step 1 is built and its automated checks pass. It stays unchecked until its results are compared by ear.** Right-click a track and choose **Analyse Track** to see its readings. Reels don't use them yet. See the [step 1 handoff](#step-1-handoff). This section is the handoff for the next contributor. The original reference checkout is Build 8, commit `12e8c70`. The app is now build 10. Read this section and the [release checks](#background-work-and-release-checks) before editing. Preserve any newer work in the checkout. No previous chat is needed.
+**Status on 22 December 2026 — steps 1 and 2 are built and their automated checks pass. Step 3 is next.** Step 1 stays unchecked until its results are compared by ear. The listener agreed to go on without that for now. Right-click a track and choose **Analyse Track** to see its readings. Reels don't use them yet. See the [step 1](#step-1-handoff) and [step 2](#step-2-handoff) handoffs. This section is the handoff for the next contributor. The original reference checkout is Build 8, commit `12e8c70`. The app is now build 11. Read this section and the [release checks](#background-work-and-release-checks) before editing. Preserve any newer work in the checkout. No previous chat is needed.
 
 #### What the listener should get
 
@@ -69,7 +69,7 @@ Pick **Reels → Garage Punk Fast**, choose a time limit and press **Make Reel**
 #### Build in independently testable steps
 
 1. [ ] **One track offline.** Implement a bounded decoder and pure measurements behind a testable interface. Compare synthetic fixtures and a small listening sample. No automatic library job. *Built. The listening comparison is outstanding.*
-2. [ ] **Cache and recovery.** Prove a fresh Build 8 library copy can open, save measurements and reopen without losing tracks, entries, notes, sleeves, recipes or bookmarks. Validate invalidation, interruption and offline drives.
+2. [x] **Cache and recovery.** Prove a fresh Build 8 library copy can open, save measurements and reopen without losing tracks, entries, notes, sleeves, recipes or bookmarks. Validate invalidation, interruption and offline drives.
 3. [ ] **Background controller and controls.** Add a single worker, progress, pause, cancel, retry and resume. Exercise competing playback, rescan and Gemma jobs before enabling large runs.
 4. [ ] **Garage Punk Fast.** Use the existing filters, queue only needed files, rank the measured candidates, apply artist and duration rules, and support preview, reshuffle, keeping and saving the recipe.
 5. [ ] **Optional whole-library analysis.** Ship only after the resource and playback tests pass. Record actual performance, limitations and the tested Release build here.
@@ -174,12 +174,34 @@ Use a full streaming pass for loudness and edges. Sample bounded windows through
 | --- | --- | --- | --- |
 | Planning baseline | 8 / `12e8c70` | No audio analysis implemented or benchmarked | Start step 1 with generated fixtures and one local test file |
 | Step 1, offline analysis | 10 / uncommitted, on top of `c0ac535` | Full test scheme (134 passes) and Release build pass. 32 local tracks measured. Loudness within 0.06 LU of ffmpeg | Compare the tracks below by ear, then start step 2 |
+| Step 2, cache and recovery | 11 / uncommitted, on top of `a4a1667` | Full test scheme and Release build pass. Build 8 library and a copy of the real one open unchanged | Start step 3 |
+
+#### Step 2 handoff
+
+**Decisions**
+
+- Measurements live in their own store, `Analysis.store`, beside the library's `default.store`. The library's tables are exactly those of Build 8, so there is no migration. A damaged measurement store is deleted and recreated. If that fails, results are kept in memory for that launch.
+- `CachedAnalyser` is the way in. It returns a saved result only if the path, exact modification date, byte size and analysis version all match. `MeasurementCache` is the background actor that reads and writes the store.
+- The file is checked before and after each read. If it changed, it is measured once more. If it changes again, nothing is saved. Cancelled work is never saved.
+- A read error is tried twice. A damaged file is then remembered until it changes, the analyser changes or the listener presses **Measure Again**. An unreachable file is reported as unavailable, never as damaged, and keeps its saved result.
+- If a result can't be saved, the panel still shows it and says so.
+- **Library fix.** A rescan with a drive missing used to delete its tracks and take them off reels. The scan now keeps tracks in any folder it couldn't read.
+- Tests launch the app with an empty in-memory library, so they no longer open or rescan the listener's own.
+
+**Checked.** Tests are in [MeasurementCacheTests.swift](Reel2ReelTests/MeasurementCacheTests.swift). A 500-track library made by Build 8's models (`12e8c70`) opened with every field identical, was edited, then opened in Build 8 again. A disposable copy of the real library matched too: 3,382 tracks, 5 reels, 63 entries, 1 sleeve and 1 folder. Recipes are in preferences, which this step doesn't touch.
+
+**Left for step 3**
+
+- Two requests for the same track at once are both measured. Share the work when the queue is added.
+- Pause, sleep, clearing the cache, and removing results for deleted tracks.
+- Not checked by hand: the panel, and unplugging a real drive. An unplugged drive was simulated by moving its folder.
+- A drive that leaves behind an empty but readable folder still looks like deleted files.
 
 #### Step 1 handoff
 
 The code is in `Core/Analysis/`. `TrackAnalyser.measure(url)` is synchronous, checks for cancellation between blocks and returns a Sendable `TrackMeasurements`. Tests are in [AnalysisTests.swift](Reel2ReelTests/AnalysisTests.swift) and use only generated audio. No new dependency, persistence or library job. Playback code is unchanged.
 
-**Try it in the app.** Right-click a track in Tracks, Artists, Albums or a reel and choose **Analyse Track**. The panel (`AnalysisSheet`, with text from `AnalysisReadout`) measures that one track in the background, saves nothing and cancels when closed. The panel itself has not been checked by hand.
+**Try it in the app.** Right-click a track in Tracks, Artists, Albums or a reel and choose **Analyse Track**. The panel (`AnalysisSheet`, with text from `AnalysisReadout`) measures that one track in the background and cancels when closed. Since step 2 it reuses a saved result. The panel itself has not been checked by hand.
 
 **Decisions**
 
@@ -202,7 +224,6 @@ The code is in `Core/Analysis/`. `TrackAnalyser.measure(url)` is synchronous, ch
 - Four of the 32 calibration tracks moved to half speed and need checking by ear: You Were Telling Lies (95), People Games Play (73), Unchain My Heart (85) and Lively One (88).
 - Only 10 of 32 tracks reach 0.65 tempo confidence. With the proposed 140 BPM, energy 60 and 0.65 confidence, **one of 32 passes**. An energy of 50 is typical of garage by construction, so 60 is strict. Tune this before step 4.
 - Evenly struck eighth notes can still pass for the beat. Check Not Fade Away first, as 98 BPM may be the truer reading. The kick check didn't change it.
-- File size and modification checks around a read belong to step 2.
 
 **Listen to these** and tap along. Note the right BPM, whether half or double feels truer, and whether the track is fast.
 
