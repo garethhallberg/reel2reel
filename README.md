@@ -27,6 +27,7 @@ This builds a Release copy, replaces `/Applications/Reel2Reel.app` and opens it.
 
 - **Double-click** a track to play from there to the end of the list.
 - **Right-click** a track → **Add to Reel** to put it on a playlist ("reel").
+- **Right-click** a track → **Analyse Track** to measure its tempo, energy, loudness and quiet edges. The results aren't saved.
 - The rack buttons switch between **Tracks**, **Artists**, **Albums** (tape boxes on a shelf) and **Reels**.
 - Search filters the section you're looking at.
 - **Click the scale** below the track label to seek while playing or paused. Drag to preview the time and reel position, then release to seek. This works on both decks.
@@ -64,6 +65,7 @@ Reel2Reel/
     Models/       Track, Playlist + PlaylistEntry, MusicFolder (SwiftData)
     Library/      FolderAccess, FileScanner, TagReader, LibraryIndexer, LibraryController
     Playback/     PlayerEngine, MixStream
+    Analysis/     AudioFileReader, TrackAnalyser and its detectors (offline, not used by the app yet)
   DesignSystem/   ReelView, VUMeter, TapeCounter, LabelTape, VolumeKnob, button styles, materials
   Features/
     Deck/         DeckView, DeckStrip, TapeTransportView, DeckGeometry

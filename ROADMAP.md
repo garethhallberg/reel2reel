@@ -50,7 +50,7 @@ This milestone can ship independently of mixing. It also establishes the backgro
 
 ### 3. Listen to the recordings
 
-**Status on 22 December 2026 — specified, implementation has not started.** This section is the handoff for the next contributor. The reference checkout is Build 8, commit `12e8c70`. Read this section and the [release checks](#background-work-and-release-checks) before editing. Preserve any newer work in the checkout. No previous chat is needed.
+**Status on 22 December 2026 — step 1 is built and its automated checks pass. It stays unchecked until its results are compared by ear.** Right-click a track and choose **Analyse Track** to see its readings. Reels don't use them yet. See the [step 1 handoff](#step-1-handoff). This section is the handoff for the next contributor. The original reference checkout is Build 8, commit `12e8c70`. The app is now build 10. Read this section and the [release checks](#background-work-and-release-checks) before editing. Preserve any newer work in the checkout. No previous chat is needed.
 
 #### What the listener should get
 
@@ -68,7 +68,7 @@ Pick **Reels → Garage Punk Fast**, choose a time limit and press **Make Reel**
 
 #### Build in independently testable steps
 
-1. [ ] **One track offline.** Implement a bounded decoder and pure measurements behind a testable interface. Compare synthetic fixtures and a small listening sample. No automatic library job.
+1. [ ] **One track offline.** Implement a bounded decoder and pure measurements behind a testable interface. Compare synthetic fixtures and a small listening sample. No automatic library job. *Built. The listening comparison is outstanding.*
 2. [ ] **Cache and recovery.** Prove a fresh Build 8 library copy can open, save measurements and reopen without losing tracks, entries, notes, sleeves, recipes or bookmarks. Validate invalidation, interruption and offline drives.
 3. [ ] **Background controller and controls.** Add a single worker, progress, pause, cancel, retry and resume. Exercise competing playback, rescan and Gemma jobs before enabling large runs.
 4. [ ] **Garage Punk Fast.** Use the existing filters, queue only needed files, rank the measured candidates, apply artist and duration rules, and support preview, reshuffle, keeping and saving the recipe.
@@ -173,6 +173,51 @@ Use a full streaming pass for loudness and edges. Sample bounded windows through
 | Evidence | Build / commit | Result | Next action |
 | --- | --- | --- | --- |
 | Planning baseline | 8 / `12e8c70` | No audio analysis implemented or benchmarked | Start step 1 with generated fixtures and one local test file |
+| Step 1, offline analysis | 10 / uncommitted, on top of `c0ac535` | Full test scheme (134 passes) and Release build pass. 32 local tracks measured. Loudness within 0.06 LU of ffmpeg | Compare the tracks below by ear, then start step 2 |
+
+#### Step 1 handoff
+
+The code is in `Core/Analysis/`. `TrackAnalyser.measure(url)` is synchronous, checks for cancellation between blocks and returns a Sendable `TrackMeasurements`. Tests are in [AnalysisTests.swift](Reel2ReelTests/AnalysisTests.swift) and use only generated audio. No new dependency, persistence or library job. Playback code is unchanged.
+
+**Try it in the app.** Right-click a track in Tracks, Artists, Albums or a reel and choose **Analyse Track**. The panel (`AnalysisSheet`, with text from `AnalysisReadout`) measures that one track in the background, saves nothing and cancels when closed. The panel itself has not been checked by hand.
+
+**Decisions**
+
+- Two passes. The first streams the whole file for duration, loudness and quiet edges. The second seeks to up to three 20-second sections of the active span for tempo and energy.
+- Onsets are the net rise across 24 bands, in 42 ms windows every 10 ms, relative to the section's own mean power. Counting only rising bands made steady hiss score 75 for energy.
+- Tempo uses autocorrelation at up to six beat multiples. Confidence falls when strong and weak hits take turns, when sections disagree by more than 4%, or when fewer than two sections are credible.
+- A pulse of 140 BPM or more is checked against the lowest bands. If the kick returns every four pulses but not every two (ratio under 0.7), the pulse is eighth notes and is halved. Between 0.7 and 0.85, confidence falls. If more sections were halved than not, the slower reading wins.
+- Energy confidence is the agreement between sections, capped at 0.4 with under 16 seconds of active music.
+- Loudness covers mono and stereo. Mono counts as one channel, so it reads 3 LU below the same signal in two. Surround loudness is unknown.
+- Dry clicks, pops, fades and hiss near the threshold mark a quiet edge as uncertain (0.4).
+- Energy calibration for analysis version 1: density 3.5–5.3 onsets a second, strength 0.28–0.49, activity 0.042–0.065. These are the 10th and 90th percentiles of 32 tracks, four each from eight garage folders. Leave those tracks, starting with the ones below, out of the later holdout.
+
+**Measured** on a 16 GB M1 Pro with a Release build of the analysis code: 0.2–0.8 seconds a track and about 16 MB peak for the process. An hour-long WAV took 1.1 seconds at 14 MB. Cutting four real tracks by 6 dB changed loudness by 6.00 LU and energy by under 0.2. Resampling them from 44.1 to 48 kHz moved energy by up to 2 points.
+
+**Remaining uncertainty**
+
+- No tempo or energy result has been checked by ear. Calibration and confidence rules are provisional. Raise `TrackMeasurements.currentVersion` if they change after results are cached.
+- The user found AC/DC's Let Me Put My Love Into You read 196 instead of 98. The kick check above fixed it. On 60 better-known tracks, eight moved to half speed. None of the fast Clash or Ramones tracks did. Reference tempos were from memory, so they check the octave, not the exact figure.
+- Still wrong or doubtful after that fix: Ziggy Stardust, Starman and No Sleep Till Brooklyn read double at 0.33 confidence or less. The Guns of Brixton reads 192 at 0.62, and may be 78 or 156. Two Ramones tracks still read half, up to 0.57.
+- Four of the 32 calibration tracks moved to half speed and need checking by ear: You Were Telling Lies (95), People Games Play (73), Unchain My Heart (85) and Lively One (88).
+- Only 10 of 32 tracks reach 0.65 tempo confidence. With the proposed 140 BPM, energy 60 and 0.65 confidence, **one of 32 passes**. An energy of 50 is typical of garage by construction, so 60 is strict. Tune this before step 4.
+- Evenly struck eighth notes can still pass for the beat. Check Not Fade Away first, as 98 BPM may be the truer reading. The kick check didn't change it.
+- File size and modification checks around a read belong to step 2.
+
+**Listen to these** and tap along. Note the right BPM, whether half or double feels truer, and whether the track is fast.
+
+| Track | BPM | Confidence | Energy |
+| --- | --- | --- | --- |
+| End – Not Fade Away | 196 | 0.77 | 75 |
+| Y'all's – Please Come Back | 184 | 0.68 | 10 |
+| Sands – Open Your Eyes | 170 | 0.78 | 63 |
+| Dovers – She's Gone | 161 | 1.00 | 24 |
+| Zakary Thaks – Bad Girl | 153 | 0.34 | 91 |
+| What's Left – Girl Said No | 146 | 1.00 | 80 |
+| Satans – Makin' Deals | 145 | 0.90 | 50 |
+| Do You Need Me | 126 | 0.98 | 17 |
+| Chasers – Hey Little Girl | 111 | 0.00 | 85 |
+| The Mint – Were Friends | 74 | 0.40 | 0 |
 
 ### 4. Sequence the set and refine the mix
 
