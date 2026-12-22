@@ -2,6 +2,8 @@
 
 Updated 22 December 2026 · Build 8. Crossfade is complete. All four Smart Reels are available. Audio analysis and adaptive mixing remain open. Local Gemma curation and sleeve design are working prototypes.
 
+**Next up** — [Background audio analysis specification and implementation handoff](#3-listen-to-the-recordings).
+
 ## Build 8 listening checks
 
 - [x] Clean track numbers and recognised reversed names in the local library index. Exclude unknown lengths from generation and flag skipped tracks in saved reels.
@@ -13,9 +15,9 @@ Make it easy to rediscover music buried across hundreds of one-track albums, the
 
 ## The listening experience
 
-Open **Smart Reels** on the rack, pick a tape box or describe a set, choose a running time and press **Make Reel**. Carry on listening or working. When the reel is ready, show its track list, count and playing time. Offer **Play**, **Reshuffle** and **Keep This Reel**. Finishing a job never interrupts the current queue.
+Open **Reels** on the rack, pick a tape box or describe a set, choose a running time and press **Make Reel**. Carry on listening or working. When the reel is ready, show its track list, count and playing time. Offer **Play**, **Reshuffle** and **Keep This Reel**. Finishing a job never interrupts the current queue.
 
-| Reel | What it should play | First available |
+| Reel | What it should play | Roadmap milestone |
 | --- | --- | --- |
 | The Forgotten 45s | Tracks from albums represented by just one song in this library, with optional genre and decade filters | 2 |
 | Friday Night Garage | A varied set of 1960s garage punk, spreading artists out across the set | 2 |
@@ -48,9 +50,129 @@ This milestone can ship independently of mixing. It also establishes the backgro
 
 ### 3. Listen to the recordings
 
-- [ ] Analyse likely candidates first. Estimate tempo, energy, perceived loudness and leading or trailing silence. Record confidence and leave uncertain values unknown. Defer key detection until there is a clear use for it.
-- [ ] Cache results by file identity, modification date and analysis version. Resume from completed tracks after quitting. Make a full-library pass optional and show its progress separately.
-- [ ] Compare **Garage Punk Fast** against a hand-picked sample of stompers and slower psychedelic tracks. Check half-time tempo errors and avoid treating a loud master as automatically energetic.
+**Status on 22 December 2026 — specified, implementation has not started.** This section is the handoff for the next contributor. The reference checkout is Build 8, commit `12e8c70`. Read this section and the [release checks](#background-work-and-release-checks) before editing. Preserve any newer work in the checkout. No previous chat is needed.
+
+#### What the listener should get
+
+Pick **Reels → Garage Punk Fast**, choose a time limit and press **Make Reel**. The app finds plausible garage records from the collection, listens to those it has yet to measure and returns a varied set of fast, energetic songs. A slow psychedelic cut and a stomper with identical tags should receive different scores. A louder remaster should not win merely because it is loud.
+
+**Requirements from the listener**
+
+- A few minutes for a reel is acceptable. The Mac must remain usable. Playing music, scrubbing, crossfading, browsing and working in other apps take priority. Background work must be controllable.
+- Use the listener's own recordings locally. Never change files, tags, saved running orders or the playing queue. Never upload recordings, audio features or paths. Analysis works with Ollama stopped, without a model download, network connection or subscription.
+- Keep the deck familiar. Preserve the existing four Smart Reels, saved recipes, covers, notes, folder permissions and transport. **Friday Night Garage** remains the quick tag-based choice.
+
+**Proposed first-release defaults** include the controls, units, thresholds, scheduling policy and test budgets below. These are engineering starting points, not measured results or promises about this Mac. Adjust them on the basis of recorded tests and update this section with the evidence. The reference machine is a 16 GB Mac with roughly 3,381 tracks. The decision to prioritise uninterrupted playback over throughput stands.
+
+**Out of scope** for this milestone are changing audio on playback, trimming files, automatic gain, beat matching, pitch changes, key detection, embeddings, new models, a daemon running after quit and a general-purpose DJ editor. Milestone 4 can consume these measurements later. No need to change the working crossfade to ship milestone 3.
+
+#### Build in independently testable steps
+
+1. [ ] **One track offline.** Implement a bounded decoder and pure measurements behind a testable interface. Compare synthetic fixtures and a small listening sample. No automatic library job.
+2. [ ] **Cache and recovery.** Prove a fresh Build 8 library copy can open, save measurements and reopen without losing tracks, entries, notes, sleeves, recipes or bookmarks. Validate invalidation, interruption and offline drives.
+3. [ ] **Background controller and controls.** Add a single worker, progress, pause, cancel, retry and resume. Exercise competing playback, rescan and Gemma jobs before enabling large runs.
+4. [ ] **Garage Punk Fast.** Use the existing filters, queue only needed files, rank the measured candidates, apply artist and duration rules, and support preview, reshuffle, keeping and saving the recipe.
+5. [ ] **Optional whole-library analysis.** Ship only after the resource and playback tests pass. Record actual performance, limitations and the tested Release build here.
+
+The first useful development session ends with step 1 and reproducible test output. A new contributor can pick up the first unchecked step. Keep the checkboxes open until verified. Record the commit, tests, decisions and next step at each handoff.
+
+**Suggested first task for a new coding session**
+
+> Read ROADMAP.md milestone 3 and check git status. Implement only the first unchecked step. Start with an independent analysis decoder and generated audio tests. Keep playback, user files and existing libraries untouched. Report the checks you ran, remaining uncertainties and next step in this document. Do not install the app or start a library-wide job.
+
+Use [the project build instructions](README.md#build-and-run). From the repository root, the full verification commands are
+
+```sh
+xcodebuild -project Reel2Reel.xcodeproj -scheme Reel2Reel -destination 'platform=macOS' test
+xcodebuild -project Reel2Reel.xcodeproj -scheme Reel2Reel -configuration Release -destination 'platform=macOS' build
+```
+
+Check the actual test summary. A test host that times out before connecting has not run the tests. Retry and report the outcome separately from compilation. The install script replaces the installed copy and is unnecessary for building.
+
+#### Where the work belongs
+
+All paths below are relative to [Reel2Reel](Reel2Reel/). This is a native macOS SwiftUI app using Swift 6, SwiftData and SFBAudioEngine. Follow the existing code style and strict concurrency settings.
+
+| Existing code | Integration point |
+| --- | --- |
+| [App/Reel2ReelApp.swift](Reel2Reel/App/Reel2ReelApp.swift) | Own one app-wide analysis controller and inject it into all windows. Register any new persisted types. Keep decoding out of view bodies and the main actor. |
+| [Core/Library/LibraryController.swift](Reel2Reel/Core/Library/LibraryController.swift), [FileScanner.swift](Reel2Reel/Core/Library/FileScanner.swift), [LibraryIndexer.swift](Reel2Reel/Core/Library/LibraryIndexer.swift) | Reuse restored folder access. Coordinate with the automatic launch scan. The indexer batches writes. The current scanner returns a flat list and the indexer deletes unseen paths. Distinguish failed or partial enumeration from a successful empty scan before pruning. |
+| [Core/Models/Track.swift](Reel2Reel/Core/Models/Track.swift) | Current identity is a unique path with a modification date. Add independent analysis metadata. Keep the existing positive-duration eligibility rule. |
+| [Core/Playback/MixStream.swift](Reel2Reel/Core/Playback/MixStream.swift), [PlayerEngine.swift](Reel2Reel/Core/Playback/PlayerEngine.swift) | Reference the existing decoder and format conversion. Use separate instances. The current mixer produces 48 kHz stereo in blocks up to 2,048 frames and queues up to ten buffers. The mixer tap contains the combined playback signal and is unsuitable for per-file analysis. |
+| [Features/Library/LibraryRack.swift](Reel2Reel/Features/Library/LibraryRack.swift) | Compact analysis status and access to a detail sheet. Scans currently cancel active drafts. Coordinate cancellation so an interrupted request cannot replace a newer draft. |
+| [Features/Playlists/SmartReel.swift](Reel2Reel/Features/Playlists/SmartReel.swift), [Garage.swift](Reel2Reel/Features/Playlists/Garage.swift), [ReelOrder.swift](Reel2Reel/Features/Playlists/ReelOrder.swift) | Extend SmartKind and ReelRecipe, reuse Garage.matches, then feed ranked candidates to ReelOrder. Keep analysis lifetime separate from SmartDraft and its view. |
+| [RecipeBook.swift](Reel2Reel/Features/Playlists/RecipeBook.swift), [Ollama.swift](Reel2Reel/Features/Playlists/Ollama.swift) | Preserve decoding of the existing smartReelRecipes.v1 array. New settings must be optional or explicitly defaulted on decode. Coordinate all inference requests, including sleeve generation, with the analysis worker. |
+| [Reel2ReelTests](Reel2ReelTests/) | Add Swift Testing suites. Use generated audio, fake scheduling signals and disposable stores. No dependency on a personal catalogue, output device or Gemma for measurement tests. |
+
+Suggested new files under `Core/Analysis/` separate a streaming file reader, numerical measurements, cache access and job scheduling. Pass plain Sendable snapshots and identifiers between actors. Reuse existing dependencies first. Document any new dependency, licence, sandbox implications, package size and reason before adopting it.
+
+#### Controls and behaviour
+
+- **First launch after upgrade** does the normal metadata scan. Do not analyse the whole collection or block launch. Show **Analyse Library** in a small analysis panel accessible from the rack. Display current coverage, for example “412 of 3,381 measured · 3 unavailable”. Explain that the first pass can take time.
+- **Make Reel** first filters using cached library tags, counts valid measurements and queues only missing or stale candidates. Show “Checking tags”, “Analysing 12 of 84 · 29 already measured”, “Choosing tracks” and “Ready”. Use legible amber on dark glass. Use an indeterminate indicator only before the total is known. Keep the status visible when leaving Reels or folding the deck.
+- **Pause** stops new reads at a safe block boundary and releases the decoder. **Resume** restarts the interrupted track and skips completed ones. **Cancel** removes that request, keeps completed results, dismisses its progress and leaves the previous preview and queue intact. An explicit pause stays paused across relaunch. An automatic pause explains why and resumes only when safe.
+- **Use measured tracks** offers an early preview once eligible results exist. If chosen, release the remaining demand for that reel. A separately requested full-library pass may continue. Never silently broaden the genre, time period or energy criteria to fill a set.
+- **Analyse Library** is opt-in, deduplicates queued work and has a separate total and controls. **Retry Failed** rechecks accessible failures. **Clear Analysis** confirms first, cancels analysis and discards only derived measurements and analysis jobs. No tag changes, rescans, playlist deletions or changes to user files.
+- **Inspect a track** via a track context menu or detail view. Show BPM and confidence, energy out of 100, integrated loudness in LUFS, leading and trailing quiet time, analysis state and any failure reason. Show “Unknown” for unavailable measurements. Offer **Analyse** or **Reanalyse** for one track.
+- **Completion** updates the rack and makes the new preview available. No autoplay, focus stealing or automatic saving. Keep **Play**, **Reshuffle**, **Keep This Reel** and **Recipes** consistent with Build 8. Reshuffling unchanged candidates needs no decoder or model calls. A saved reel is a snapshot, even after reanalysis.
+
+**Example of progress and recovery.** Of 100 candidates, 60 are already current. After 10 successful new reads and two failures, show 72 of 100 processed, 70 measured, two failed and 28 remaining. Pausing during the next file must not increment the count. After a restart with unchanged files, reuse those 70 measurements. Keep the two failures visible without retrying them on every launch. A later retry must replace the prior outcome, never double-count it.
+
+#### Worker, priorities and interruption
+
+- One shared utility-priority worker, one file at a time, one queue entry per file revision. Keep a set of requesting jobs for each entry. Honour manual track requests first, active reel requests second and whole-library work last. Use FIFO within each class. Promote an existing request instead of decoding it twice. Cancelling one requester must not cancel another's work.
+- Run decoding, file access, DSP and cache fetches off the main actor and outside audio callbacks. The UI receives bounded updates, at most four per second plus state changes. No new task per sample, block or library item. Use bounded input and scratch buffers. Keep only running statistics, limited feature windows and lightweight queue metadata. Do not retain a song's PCM or a full-library waveform.
+- Playback always wins. Allow one throttled worker while playback is healthy. Yield during start, seek and crossfade if necessary. Measure queued **audio time** including partial buffers. Proposed guard for normal playback is to pause if queued audio falls below 120 ms, resume after at least 250 ms for five seconds, and ignore natural end-of-queue drain. A detected underrun suspends analysis until playback stops or the listener retries. Do not put logging or analysis locks on the render thread.
+- Let a library scan or a local model request pause analysis. Release the decoder before starting inference. Prevent a long background pass from blocking **Ask Gemma** or **Make Sleeve**. Never suspend playback to run analysis. When the scan ends, revalidate jobs against the current catalogue. Preserve existing progress for unchanged files.
+- Back off on sustained load. Pause on serious or critical thermal state, memory pressure, or system sleep. Resume once conditions are healthy for 30 seconds and folder access has been restored. A user pause overrides automatic resume. Use cancellation checks between read blocks and before every commit or UI update. Give jobs generation IDs to reject stale responses after cancellation, replacement or clearing.
+- Persist the requested scope, settings, state and completed results. After relaunch, wait for folder restoration and scan completion. Resume an explicitly started running library pass. Offer to resume an interrupted reel request. Do not revive cancelled jobs. Never make quitting wait for a file to finish. A crash may require repeating the unfinished track.
+
+#### Measurement contract for version 1
+
+Read original audio from the authorised file with an independent SFBAudioEngine decoder. Track time in decoded frames and the actual sample rate. Support the same local formats as playback where decodable, including MP3, WAV, Ogg Vorbis, Opus, FLAC, M4A and AIFF. Handle differing sample rates and mono/stereo. Convert to float PCM consistently. Keep channel information for loudness and silence. Avoid phase cancellation when combining onset features. Report unsupported layouts honestly. Measurements must be independent of output volume, device, playback position and crossfade.
+
+| Field | Definition and proposed initial method |
+| --- | --- |
+| Duration | Decoded frames divided by sample rate, in seconds. Use it to validate results. Flag materially inconsistent metadata for investigation. No silent rewrite of source tags. |
+| Tempo | BPM as a floating-point estimate plus confidence from 0 to 1. Use a short-time onset envelope and periodicity analysis over several separate active sections. Suggested starting point is 20-second windows, 10 ms hop and a 60–220 BPM search. Compare half/double candidates, rhythmic peak strength and agreement across sections. Require at least two credible sections for high confidence. Ambiguous pulses or insufficient material yield low confidence or unknown. |
+| Energy | Relative intensity, 0–100, independent of the volume knob. On active windows use level-normalised onset density, onset strength and rhythmic activity. Start with weights 45%, 35% and 20%. Scale each component to 0–1 using documented fixed calibration ranges from fixtures and listening tests, clamp and use the median across windows. Freeze and version calibration before release. Avoid using raw RMS, loudness or BPM alone. Store separate energy confidence based on signal quality and usable coverage. |
+| Loudness | Integrated LUFS over the whole decoded programme, retaining channels and applying weighting and gating according to [ITU-R BS.1770-5](https://www.itu.int/rec/R-REC-BS.1770-5-202311-I/en). Use a validated implementation or verify against independent reference measurements. Keep only bounded summaries for gating. Silence or material below the gate yields unknown. Never label plain RMS as LUFS. |
+| Quiet edges | Leading and trailing quiet seconds measured independently in 20 ms windows. Start with a conservative threshold of −55 dBFS on the loudest channel, a 200 ms minimum quiet run and a 100 ms sustained onset/release test. Record zero for a clearly active edge. Mark uncertain noisy or fading boundaries as low confidence. Do not count internal pauses or trim the actual audio. |
+| Quality | Numeric results must be finite and in range. Store a reason for unknown values, e.g. silent audio, too short, unstable pulse or unsupported channels. An all-silent track must not acquire a tempo or count the same time as both lead and tail. Known loudness with uncertain tempo is a valid partial result. |
+
+**Detector starting point.** For a reproducible first experiment use non-overlapping active windows from the beginning, middle and end, up to 20 seconds each. For shorter songs divide the usable span into two or three windows of at least eight seconds where possible. With less than 16 seconds of active signal, keep tempo uncertain. Loudness and edge analysis still run. For energy calibration, derive fixed lower and upper bounds from the 10th and 90th percentiles of each feature on the calibration subset only. Store those constants with the version and never renormalise against the current user's library or a particular reel. Skip an uninformative feature if its bounds coincide and renormalise the remaining weights. Document onset detection, peak ambiguity and confidence calculations alongside the fixtures. Confidence is an internal reliability score, not a calibrated probability.
+
+Use a full streaming pass for loudness and edges. Sample bounded windows throughout the recording for rhythm, including the middle. Do not infer whole-track loudness or an ending from an opening excerpt. Pick representative windows by duration where available and retain bounded summaries when length is unknown. Include sample rate conversion, downmix, detector parameters, confidence mapping and calibration in the analysis version. No feature is read from Gemma or estimated from a genre tag.
+
+#### Storage and failure handling
+
+- Suggested persistence is a separate SwiftData analysis entity with a unique track key. Store the path-based track identity, observed modification time and byte size, analysis version, measured date, decoded duration, optional measurements and confidences, quality flags, state, last failure and retry count. Store completed results independently of any one request. Keep the cache disposable. Do not duplicate the audio, raw samples or security-scoped bookmark.
+- A cache hit requires a valid matching identity, file revision and analysis version. Compare actual size and modification time before and after decoding. Do not rely on the indexer's one-second tolerance alone. If the revision changes mid-read, discard it and queue the new revision once. Handle missing timestamps conservatively. A rename can be treated as a new path. A version bump lazily invalidates old results. Never silently use a stale score.
+- Save each completed track atomically on a background context. Never publish an incomplete result. A valid partial measurement with unknown fields is a completed record and should not retry endlessly. On write failure pause the job, explain the problem and offer retry. Never reset the music library to recover the analysis cache.
+- When a disk disconnects or access expires, mark affected work unavailable, retain previous results and continue other roots. Offer reconnect or reauthorise. Retry when access returns. Only a confirmed successful enumeration can establish that a track has been deleted. Do not let an unreachable root erase tracks, playlist entries or artwork.
+- Corrupt, unsupported or unreadable files must not abort a batch. Count and list failures with a human-readable reason. Retry a transient read once per run. Skip permanent errors until the file changes, the algorithm changes or the user explicitly retries. Progress must reach a terminal state even with failures. Track completed, cached, failed and unavailable counts separately.
+
+#### First consumer — Garage Punk Fast
+
+1. Reuse **Friday Night Garage** artist, album and genre matching, including configurable aliases and the default 1960s era. Default to 45 minutes and support the existing lengths. Exclude missing files and tracks without a positive finite duration. Deduplicate before expensive work where identity is certain.
+2. Analyse matching tracks only, prioritising those with explicit garage tags. Reuse current cache hits. If no candidates exist, offer **Try all decades** or edit the aliases. If the library is still scanning, show a waiting state.
+3. Expose minimum BPM and energy in the Garage Punk Fast settings. Start with a minimum 140 BPM, energy 60/100 and confidence of at least 0.65 on both measurements. Reject uncertain half-time or double-time interpretations. Rank eligible songs by 60% energy divided by 100 plus 40% tempo scaled from the chosen minimum to 200 BPM and clamped to 0–1. Shuffle close scores within five percentage points for variety. Offer minimum BPM from 80 to 180 in steps of five and minimum energy from 0 to 100 in steps of five. Lowering energy never admits an unknown value. These defaults must be tuned against the listening sample before release.
+4. Keep **ReelOrder** duration, artist alias, guest-credit, duplicate and spacing rules. Use whole songs and show the pre-crossfade duration as in Build 8. Keep a strong first pick and favour variety among close matches. Verify that the variety pass cannot admit ineligible songs.
+5. Show coverage and exclusions, for example “62 checked · 21 fast · 9 uncertain”. Show BPM and energy on preview rows. If the set runs short, explain the shortfall and offer to lower thresholds, widen the era or use the regular Friday Night Garage. Require an explicit choice. Do not mislabel an unmeasured set as fast.
+6. Save the filters and thresholds in the reusable recipe. Re-evaluate against the current library on reload. Preserve the old recipe format and test a mixed list of all five reel types. Existing Artist & Friends, C60, The Forgotten 45s and Friday Night Garage must still work with an empty analysis cache.
+
+#### Definition of done and evidence to leave in this file
+
+- [ ] **Numerical tests.** Generate click tracks at 80, 120, 160 and 190 BPM at 44.1 and 48 kHz in mono and stereo. Require estimates within ±2 BPM on clean unambiguous pulses. Include syncopation, half/double ambiguity, drift, silence, anti-phase stereo, a short clip and a fade. Fail a confident octave error. On known digital quiet edges target ±0.1 s. Compare integrated loudness within ±0.5 LU of reference files. A clean copy attenuated by 6 dB should lose about 6 LU while changing energy by at most five points.
+- [ ] **Lifecycle tests.** Cover fresh, cached, modified, renamed, deleted, corrupt, inaccessible and replaced-during-read files. Exercise concurrent request deduplication, cache version change, forced retry, failed save, pause, cancel, sleep, quit, restart, scan and clear. Confirm zero new decodes for a warm unchanged selection. No cancelled result may replace a newer preview.
+- [ ] **Compatibility tests.** Open a disposable copy of a Build 8 store and recipe preferences, rescan, reopen and compare tracks, order, sleeves, notes and recipe settings. Simulate a removed drive and a partially enumerated directory. Include a completely empty library. Never run destructive tests on the listener's live store.
+- [ ] **Musical tests.** Before tuning, label at least 20 representative garage tracks by ear, including fast stompers, slow psychedelic tracks, loud remasters, quiet singles and noisy transfers. Reserve half as a holdout. Record false positives, false negatives, unknowns and half-time mistakes. Proposed target is at least 80% of selected holdout tracks judged fast, with at least half the known fast examples retrieved. Report counts alongside percentages. Compare Friday Night Garage and Garage Punk Fast with the same filters.
+- [ ] **Responsiveness tests.** Compare idle playback with a cold reel, a warm reel and optional full-library analysis in a signed Release app. Run at least 15 minutes with playback, crossfades, search, folding, rapid scrubs, skips and a Gemma request. Require zero analysis-induced dropouts or UI hangs. Initial targets are under 100 ms for normal UI responses, pause/cancel acknowledged within one second, under 150 MB incremental resident memory for analysis and no growth proportional to decoded song length. Record CPU, memory pressure, thermal state, buffer starvation, tracks/minute and time to first usable reel. If playback degrades, back off before chasing speed.
+- [ ] **Release handoff.** Run the full test scheme, build and verify a signed Release app, increment the build number and check the visible version. Record the build, commit, Mac, test set size, baseline and measured results, remaining defects and next action. Keep the installed copy unchanged unless asked to replace it.
+
+| Evidence | Build / commit | Result | Next action |
+| --- | --- | --- | --- |
+| Planning baseline | 8 / `12e8c70` | No audio analysis implemented or benchmarked | Start step 1 with generated fixtures and one local test file |
 
 ### 4. Sequence the set and refine the mix
 
