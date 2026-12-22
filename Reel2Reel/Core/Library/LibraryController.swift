@@ -14,11 +14,13 @@ final class LibraryController {
     private(set) var lastSummary: ScanSummary?
     private(set) var folders: [URL] = []
 
+    @ObservationIgnored let analyser: CachedAnalyser
     @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private var hasRestored = false
 
-    init(container: ModelContainer) {
+    init(container: ModelContainer, analyser: CachedAnalyser) {
         self.container = container
+        self.analyser = analyser
     }
 
     var scanFraction: Double {

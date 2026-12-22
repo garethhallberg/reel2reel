@@ -27,7 +27,7 @@ This builds a Release copy, replaces `/Applications/Reel2Reel.app` and opens it.
 
 - **Double-click** a track to play from there to the end of the list.
 - **Right-click** a track → **Add to Reel** to put it on a playlist ("reel").
-- **Right-click** a track → **Analyse Track** to measure its tempo, energy, loudness and quiet edges. The results aren't saved.
+- **Right-click** a track → **Analyse Track** to measure its tempo, energy, loudness and quiet edges. Results are kept in their own file, `Analysis.store`, apart from your library, and reused until the music file or the analyser changes. **Measure Again** ignores the saved result.
 - The rack buttons switch between **Tracks**, **Artists**, **Albums** (tape boxes on a shelf) and **Reels**.
 - Search filters the section you're looking at.
 - **Click the scale** below the track label to seek while playing or paused. Drag to preview the time and reel position, then release to seek. This works on both decks.

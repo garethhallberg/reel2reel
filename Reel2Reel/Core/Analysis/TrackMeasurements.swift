@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why a measurement is missing or doubtful.
-enum MeasurementIssue: String, Sendable, CaseIterable {
+enum MeasurementIssue: String, Codable, Sendable, CaseIterable {
     case silent, tooQuiet, tooShort, unstablePulse, ambiguousPulse
     case unsupportedChannels, unsupportedRate, uncertainEdge, unseekable
     case durationMismatch, invalidSamples
@@ -25,7 +25,7 @@ enum MeasurementIssue: String, Sendable, CaseIterable {
 
 /// One result. An unknown value always carries a reason. Confidence is an internal
 /// reliability score from 0 to 1, not a calibrated probability.
-struct Reading: Sendable, Equatable {
+struct Reading: Codable, Sendable, Equatable {
     let value: Double?
     let confidence: Double
     let issue: MeasurementIssue?
@@ -46,7 +46,7 @@ struct Reading: Sendable, Equatable {
 }
 
 /// Everything measured from one recording. Plain values, safe to pass between actors.
-struct TrackMeasurements: Sendable, Equatable {
+struct TrackMeasurements: Codable, Sendable, Equatable {
     /// Raise this whenever any detector parameter, mapping or calibration constant changes.
     static let currentVersion = 1
 

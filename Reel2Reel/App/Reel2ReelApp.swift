@@ -8,13 +8,19 @@ struct Reel2ReelApp: App {
     @State private var library: LibraryController
 
     init() {
-        let schema = Schema([Track.self, Playlist.self, PlaylistEntry.self, MusicFolder.self])
         do {
-            container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema))
+            container = try AppStores.library()
         } catch {
             fatalError("Couldn't open the library store: \(error)")
         }
-        _library = State(initialValue: LibraryController(container: container))
+        let measurements: ModelContainer
+        do {
+            measurements = try AppStores.measurements()
+        } catch {
+            fatalError("Couldn't open the measurement store: \(error)")
+        }
+        let analyser = CachedAnalyser(cache: MeasurementCache(modelContainer: measurements))
+        _library = State(initialValue: LibraryController(container: container, analyser: analyser))
     }
 
     var body: some Scene {
@@ -22,7 +28,11 @@ struct Reel2ReelApp: App {
             ContentView()
                 .environment(player)
                 .environment(library)
-                .task { await library.restoreFoldersAndRescan() }
+                .task {
+                    // Tests launch the app too, and shouldn't ask for a music folder.
+                    guard !AppStores.isTesting else { return }
+                    await library.restoreFoldersAndRescan()
+                }
         }
         .modelContainer(container)
         .windowStyle(.hiddenTitleBar)
