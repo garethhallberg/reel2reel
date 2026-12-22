@@ -32,7 +32,8 @@ Open **Smart Reels** on the rack, pick a tape box or describe a set, choose a ru
 ### 2. Make the first Smart Reels from existing tags
 
 - [x] Start with **The Forgotten 45s**. Reuse the Albums shelf grouping by album title and shelf artist. Count across the entire library before filtering so a single matching song from a full album never qualifies by accident.
-- [ ] Add Friday Night Garage and C60. Use the existing genre, year, artist and duration fields. Allow genre aliases and show how many tracks lack useful tags. Offer to widen sparse searches.
+- [x] Add Friday Night Garage with genre aliases, era clues and artist rotation.
+- [ ] Add C60. Use the existing genre, year, artist and duration fields. Allow genre aliases and show how many tracks lack useful tags. Offer to widen sparse searches.
 - [ ] Save the recipe separately from the result. Avoid repeated tracks, space artists apart where possible and show the actual running time. Reshuffle makes a fresh selection. Keep copies the exact running order into an ordinary editable reel.
 - [ ] Verify a saved reel survives a rescan, reshuffle and relaunch. Test compilations, identical album titles by different artists and a library too small to fill the requested time.
 
@@ -51,6 +52,10 @@ This milestone can ship independently of mixing. It also establishes the backgro
 - [ ] Audition a set with quiet intros, noisy vintage singles, hard stops and long fades. Check transitions by ear as well as by meter.
 
 ### 5. Describe a reel to Ollama
+
+- [x] Choose artists from the local catalogue, rank available recordings and sequence a timed set with sleeve notes. The three-stage Tom Waits test took 25 seconds with 19 sample artists. Benchmark larger libraries separately.
+- [x] Prototype Artist & Friends with local Gemma, editable artist suggestions, manual fallback and library-only track selection. Two warm requests took roughly 8–9 seconds each on the development Mac. Check the signed app during real playback separately.
+- [ ] Compare [Juke 1.7B](https://huggingface.co/asharrm/juke-1.7b-dev) against Gemma on the same prompts. Measure how many suggested songs are actually available, musical fit, repeats, latency and memory. For audio similarity, evaluate [MERIT](https://huggingface.co/amaai-lab/merit) separately.
 
 > Give me 90 minutes of dirty 60s garage punk, increasingly frantic, with a bit of early Stones thrown in.
 

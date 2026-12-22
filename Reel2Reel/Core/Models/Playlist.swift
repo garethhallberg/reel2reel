@@ -6,6 +6,8 @@ import SwiftData
 final class Playlist {
     var name: String
     var createdAt: Date
+    var sleeveData: Data?
+    var sleeveNote: String?
 
     @Relationship(deleteRule: .cascade, inverse: \PlaylistEntry.playlist)
     var entries: [PlaylistEntry] = []

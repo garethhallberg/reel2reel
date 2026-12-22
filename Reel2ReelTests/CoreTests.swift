@@ -144,15 +144,15 @@ struct ScrubScaleTests {
 
 @Suite("The Forgotten 45s")
 struct ForgottenTests {
-    private func song(_ shelf: String, _ artist: String, _ year: Int, _ title: String = "Hits") -> Forgotten45s.Song {
+    private func song(_ shelf: String, _ artist: String, _ year: Int, _ title: String = "Hits") -> ReelRecipe.Song {
         .init(album: .init(title: title, artist: shelf), artist: artist, genre: "Garage Punk", year: year, duration: 180)
     }
 
     @Test func countsBeforeFiltering() throws {
         let songs = [song("Various", "A", 1965), song("Various", "B", 1972),
                      song("C", "C", 1966), song("D", "D", 1970)]
-        #expect(try Forgotten45s(genre: "garage", decade: 1960).select(songs) == [2])
-        #expect(try Forgotten45s().select(songs).sorted() == [2, 3])
+        #expect(try ReelRecipe(genre: "garage", decade: 1960).select(songs) == [2])
+        #expect(try ReelRecipe().select(songs).sorted() == [2, 3])
     }
 
     @Test @MainActor func keepPreservesOrderAcrossReload() async throws {
@@ -170,29 +170,110 @@ struct ForgottenTests {
                     album: "Single", duration: 180, format: "WAV", fileModified: .now)))
             }
             try context.save()
-            let ids = try await Forgotten45s().generate(in: container)
+            let ids = try await ReelRecipe().generate(in: container).ids
             let tracks = ids.compactMap { context.model(for: $0) as? Track }
             #expect(tracks.count == 3)
             order = tracks.map(\.title)
             let kept = Playlist(name: "The Forgotten 45s")
             context.insert(kept)
+            kept.sleeveNote = "Rainy Sunday"
+            kept.sleeveData = try JSONEncoder().encode(SleeveDesign(title: "Midnight Rain Tapes", note: "Dusk", palette: .dusk, motif: .rain, repeats: 8))
             kept.append(tracks)
             try context.save()
-            _ = try await Forgotten45s().generate(in: container)
+            _ = try await ReelRecipe().generate(in: container)
         }
         let reopened = try ModelContainer(for: schema, configurations: [config])
         let saved = try reopened.mainContext.fetch(FetchDescriptor<Playlist>())
+        #expect(saved.first?.sleeveNote == "Rainy Sunday")
+        #expect(saved.first?.sleeve?.title == "Midnight Rain Tapes")
         #expect(saved.first?.tracks.map(\.title) == order)
     }
 
     @Test func timingAndOrder() throws {
         let songs = [song("A", "A", 1965), song("A", "A", 1966, "Second"),
                      song("B", "B", 1965), song("B", "B", 1966, "Second")]
-        let selection = try Forgotten45s(minutes: 9).select(songs)
+        let selection = try ReelRecipe(minutes: 9).select(songs)
         #expect(Set(selection).count == 3)
         #expect(selection.count == 3)
         #expect(songs[selection[0]].artist != songs[selection[1]].artist)
         #expect(songs[selection[1]].artist != songs[selection[2]].artist)
-        #expect(try Forgotten45s(minutes: 1).select(songs).isEmpty)
+        #expect(try ReelRecipe(minutes: 1).select(songs).isEmpty)
+    }
+}
+
+@Suite("Friday Night Garage")
+struct GarageTests {
+    func song(_ artist: String, _ genre: String?, _ year: Int?, _ title: String = "Song",
+              album: String = "Collection") -> ReelRecipe.Song {
+        .init(album: .init(title: album, artist: "Various"), artist: artist, genre: genre,
+              year: year, duration: 150, title: title)
+    }
+
+    @Test func eraAndStyle() throws {
+        let songs = [song("A", "Garage-Punk", 1965), song("B", "Rock", 1965),
+                     song("C", "Garage Rock", 1998), song("D", "UK Garage", 1998),
+                     song("E", nil, 2003, album: "Sixties Garage Gems"),
+                     song("The Sonics", nil, nil), song("F", "Beat", 1966)]
+        var recipe = ReelRecipe(kind: .garage, decade: 1960)
+        #expect(try recipe.select(songs).sorted() == [0, 4, 5])
+        recipe.genre = "Beat, Surf"
+        #expect(try recipe.select(songs).sorted() == [0, 4, 5, 6])
+        recipe.decade = nil
+        #expect(try recipe.select(songs).sorted() == [0, 2, 4, 5, 6])
+    }
+
+    @Test func varietyAcrossCompilations() throws {
+        let songs = [song("A", "Garage", 1965), song("A", "Garage", 1965, album: "Reissue"),
+                     song("A", "Garage", 1965, "Other"), song("B", "Freakbeat", 1966),
+                     song("C", "Proto-punk", 1967)]
+        let picks = try ReelRecipe(kind: .garage, decade: 1960).select(songs)
+        #expect(picks.count == 4)
+        #expect(Set(picks.prefix(3).map { songs[$0].artist }).count == 3)
+        #expect(picks.filter { $0 < 2 }.count == 1)
+    }
+}
+
+@Suite("Artist & Friends")
+struct FriendsTests {
+    @Test func validatesModelResponse() throws {
+        let data = Data(#"{"done":true,"response":"{\"ids\":[2,2,0,999,1],\"note\":\"Rainy Sunday\"}"}"#.utf8)
+        let answer = try Ollama.parse(data, count: 2)
+        #expect(answer.ids == [1, 0])
+        #expect(answer.note == "Rainy Sunday")
+        for bad in ["{}", #"{"done":false,"response":"{}"}"#, #"{"done":true,"response":"{\"ids\":[7]}"}"#] {
+            #expect(throws: Ollama.Failure.self) { try Ollama.parse(Data(bad.utf8), count: 2) }
+        }
+    }
+
+    @Test func keepsRankedTracksAndArtistVariety() {
+        let songs = ["A","A","B","C","A"].enumerated().map { index, artist in
+            Curator.Record(artist: artist, title: String(index % 3), album: "", genre: "",
+                           year: nil, duration: index == 3 ? 800 : 180)
+        }
+        let ranked = [1, 0, 2, 3, 4, 1]
+        #expect(Curator.fit(songs, artists: ["A","B","C"], ranked: ranked, minutes: 6) == [1,2])
+        #expect(Curator.fit(songs, artists: ["A","B","C"], ranked: ranked, minutes: 0) == [1,2,3,0])
+    }
+
+    @Test func onlyOwnedTracksWithSeedFirst() throws {
+        let songs = ["The Sonics", "Tom Waits", "Tom Waits", "Other"].map {
+            ReelRecipe.Song(album: .init(title: "Hits", artist: "Various"), artist: $0,
+                            genre: nil, year: nil, duration: 120, title: "Single")
+        }
+        let recipe = ReelRecipe(kind: .friends, artists: "Tom Waits; Sonics; Missing")
+        let order = try recipe.select(songs)
+        #expect(order.count == 2)
+        #expect(order.map { songs[$0].artist } == ["Tom Waits", "The Sonics"])
+    }
+}
+
+@Suite("Sleeve track listing")
+struct SleevePageTests {
+    @Test(arguments: [0, 1, 11, 16, 17, 32, 33, 100])
+    func everyTrackAppearsOnce(count: Int) {
+        let pages = max(1, (count + 15) / 16)
+        let indices = (0..<pages).flatMap { SleevePages.range(page: $0, count: count) }
+        #expect(indices == Array(0..<count))
+        #expect(SleevePages.range(page: 0, count: count).count == min(16, count))
     }
 }

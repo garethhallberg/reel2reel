@@ -16,12 +16,13 @@ struct ReelsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Button("+ SPOOL A NEW REEL") { newReel() }
                     .buttonStyle(PanelKeyStyle(finish: .amber, height: 36))
-                Button("THE FORGOTTEN 45s") {
-                    draft.open = true
-                    if !draft.started && !library.isScanning { draft.make(container: modelContext.container) }
+                ForEach(SmartKind.allCases, id: \.self) { kind in
+                    Button(kind.rawValue.uppercased()) {
+                        draft.choose(kind)
+                        if kind != .friends && !draft.started && !library.isScanning { draft.make(container: modelContext.container) }
+                    }
+                    .buttonStyle(RackButtonStyle(lit: draft.open && draft.recipe.kind == kind))
                 }
-                .buttonStyle(RackButtonStyle(lit: draft.open))
-                .help("Smart Reel · albums with one track in your library")
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(reels) { reel in
@@ -106,6 +107,7 @@ struct ReelSpine: View {
 /// An open reel: label, running time, a reel that fills as you add tracks, and the track card.
 struct ReelEditor: View {
     @Bindable var reel: Playlist
+    @State private var showingSleeve = false
     var onDelete: () -> Void
     @Environment(PlayerEngine.self) private var player
 
@@ -116,8 +118,21 @@ struct ReelEditor: View {
         let tracks = reel.tracks
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 18) {
-                ReelView(packFraction: min(1, reel.totalDuration / Self.sideLength), angle: .zero)
-                    .frame(width: 120, height: 120)
+                Button { showingSleeve = true } label: {
+                    if let design = reel.sleeve {
+                        SleeveCover(design: design, label: reel.name, number: reel.catalogueNumber)
+                            .scaleEffect(0.25).frame(width: 120, height: 120)
+                    } else {
+                        VStack(spacing: 4) {
+                            ReelView(packFraction: min(1, reel.totalDuration / Self.sideLength), angle: .zero)
+                                .frame(width: 94, height: 94)
+                            Text("MAKE SLEEVE").font(.panel(12, weight: .bold)).foregroundStyle(Palette.amber)
+                        }.frame(width: 120, height: 120)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open sleeve designer")
+                .sheet(isPresented: $showingSleeve) { SleeveEditor(reel: reel) }
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Reel label", text: $reel.name)
                         .textFieldStyle(.plain)
